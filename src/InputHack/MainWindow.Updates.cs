@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using Velopack;
@@ -89,6 +90,33 @@ public partial class MainWindow
         {
             _checkingForUpdates = false;
         }
+    }
+
+    private void ReleaseHistory_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsButton.ContextMenu.IsOpen = false;
+        var dialog = new ReleaseHistoryWindow(GetCurrentVersion()) { Owner = this };
+        dialog.ShowDialog();
+        RefreshRunningStates();
+    }
+
+    private string GetCurrentVersion()
+    {
+        try
+        {
+            if (_updateManager is { IsInstalled: true })
+            {
+                string? current = _updateManager.CurrentVersion?.ToString();
+                if (!string.IsNullOrWhiteSpace(current))
+                    return current;
+            }
+        }
+        catch
+        {
+            // Velopack 설치 버전을 읽지 못하면 어셈블리 버전으로 대체한다.
+        }
+
+        return Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? string.Empty;
     }
 
     private async void UpdateAction_Click(object sender, RoutedEventArgs e)
