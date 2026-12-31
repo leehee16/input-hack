@@ -1,7 +1,8 @@
 namespace InputHack;
 
 /// <summary>
-/// 사이드바 "하단 기준점 + 거리별 축소(휠)" 표시 계산.
+/// 사이드바 "하단 기준점" 표시 계산.
+/// 모든 탭은 거리와 무관하게 같은 크기·선명도로 보인다.
 /// WPF에 의존하지 않는 순수 함수 모음이라 단위 테스트로 검증한다.
 /// </summary>
 public static class SidebarWheelLayout
@@ -34,15 +35,9 @@ public static class SidebarWheelLayout
 
     /// <summary>
     /// 중심에서의 거리(칸)에 따른 표시 배율·불투명도.
-    /// d=0(현재 탭) 1.00/1.00, d=1 0.92/0.94, d=2 0.85/0.84, d≥3 0.78/0.72.
+    /// 거리별 축소·투명도 없이 모든 탭이 동일하게 Scale 1.00, Opacity 1.00이다.
     /// </summary>
-    public static WheelLook LookForDistance(int distance) => distance switch
-    {
-        <= 0 => new WheelLook(1.00, 1.00),
-        1 => new WheelLook(0.92, 0.94),
-        2 => new WheelLook(0.85, 0.84),
-        _ => new WheelLook(0.78, 0.72),
-    };
+    public static WheelLook LookForDistance(int distance) => new(1.00, 1.00);
 
     /// <summary>뷰포트 높이에 대한 휠 중심의 기준 y 좌표(px).</summary>
     public static double AnchorY(double viewportHeight) => viewportHeight * AnchorFraction;

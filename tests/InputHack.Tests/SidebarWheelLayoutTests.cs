@@ -7,29 +7,29 @@ public sealed class SidebarWheelLayoutTests
 {
     private static Destination D(string name) => new() { Name = name };
 
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(9)]
+    public void LookForDistance_AllTabsKeepSameScaleAndOpacity(int distance)
+    {
+        // 거리별 축소·투명도 없이 모든 탭이 동일한 크기(1.00)와 선명도(1.00)로 보인다.
+        SidebarWheelLayout.WheelLook look = SidebarWheelLayout.LookForDistance(distance);
+        Assert.Equal(1.00, look.Scale, 4);
+        Assert.Equal(1.00, look.Opacity, 4);
+        Assert.Equal(new SidebarWheelLayout.WheelLook(1.00, 1.00), look);
+    }
+
     [Fact]
-    public void LookForDistance_ScaleAndOpacity()
+    public void LookForDistance_DoesNotVaryByDistance()
     {
         SidebarWheelLayout.WheelLook center = SidebarWheelLayout.LookForDistance(0);
-        Assert.Equal(1.00, center.Scale, 4);
-        Assert.Equal(1.00, center.Opacity, 4);
-
-        SidebarWheelLayout.WheelLook one = SidebarWheelLayout.LookForDistance(1);
-        Assert.Equal(0.92, one.Scale, 4);
-        Assert.Equal(0.94, one.Opacity, 4);
-
-        SidebarWheelLayout.WheelLook two = SidebarWheelLayout.LookForDistance(2);
-        Assert.Equal(0.85, two.Scale, 4);
-        Assert.Equal(0.84, two.Opacity, 4);
-
-        SidebarWheelLayout.WheelLook far = SidebarWheelLayout.LookForDistance(3);
-        SidebarWheelLayout.WheelLook farther = SidebarWheelLayout.LookForDistance(9);
-        Assert.Equal(0.78, far.Scale, 4);
-        Assert.Equal(0.72, far.Opacity, 4);
-        Assert.Equal(far, farther);
-
-        // 음수 거리는 중심으로 본다.
-        Assert.Equal(center, SidebarWheelLayout.LookForDistance(-1));
+        for (int distance = 1; distance <= 12; distance++)
+            Assert.Equal(center, SidebarWheelLayout.LookForDistance(distance));
     }
 
     [Fact]

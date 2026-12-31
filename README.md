@@ -42,9 +42,9 @@
 - **사이드바는 목록 하나다.** 위 → 아래 순서는 실행 중인 목적지 먼저, 그 안에서
   **LastViewed 내림차순(방금 본 탭·초시계 0이 맨 위 → 점점 오래 안 본 탭이 아래)** → **지금 보고 있는 탭(맨 아래)** → 미실행 목적지다.
   알림(빨간 점)은 표시만 하고 순서를 바꾸지 않는다.
-  지금 보고 있는 탭은 사이드바 세로 **72% 지점**에 100% 크기로 놓이고, 거리가 멀수록 작고 흐리게 보인다
-  (d=1 → 92%·0.94, d=2 → 85%·0.84, d≥3 → 78%·0.72). 현재 탭이 없으면 목록의 마지막 항목을 기준으로 삼는다.
-  선택된 현재 탭은 배경 톤과 100% 스케일로만 구분하고, hover 배경은 실제 포인터 아래 항목 한 곳에만 켠다.
+  지금 보고 있는 탭은 사이드바 세로 **72% 지점**에 놓이고, 모든 탭이 같은 크기·선명도(100%·1.00)로 보인다.
+  현재 탭이 없으면 목록의 마지막 항목을 기준으로 삼는다.
+  선택된 현재 탭은 배경 톤으로만 구분하고, hover 배경은 실제 포인터 아래 항목 한 곳에만 켠다.
   목록 자체는 목적지를 위아래로 끌어 순서를 바꿀 수 있다.
 - 목적지 옆 상태 점은 항상 표시된다. 실행 중이면 초록색, 꺼져 있으면 회색이다(1초마다 확인).
   실행 중인 목적지에는 시간 하나만 표시된다 — 보고 있는 창은 누적 사용 시간, 다른 창은 마지막으로 본 뒤 지난 시간.
@@ -75,9 +75,12 @@
   `SetForegroundWindow`, `IsWindow` 등. 보고 있지 않은 앱 창은 `ShowWindow(SW_HIDE)` 대신 액자 바로 뒤(topmost 밴드)로 끼워 가린다.
   원래 z-order 이웃을 함께 기록해 두고 복원 시 그 뒤로 되돌린다.
 - 창 찾기는 실행 파일이 같고 제목이 맞는 창을 기준으로 한다(제목 정확 일치 우선 → 제목 핵심 부분 포함).
-  앱 아이콘은 `SHGetFileInfo`로 실행 파일에서 추출한다. 액자 안쪽의 표시 영역을 물리 픽셀로 얻어 앱 창의 보이는 테두리를 맞춘다.
+  앱 아이콘은 `SHGetFileInfo`로 실행 파일에서 추출한다. 액자 안쪽의 표시 영역을 물리 픽셀로 얻고,
+  `GetWindowRect`와 `DWMWA_EXTENDED_FRAME_BOUNDS`의 차이(보이지 않는 DWM 테두리, 좌·우·하단 약 7~8px)만큼
+  창 사각형을 바깥으로 넓혀 앱 창의 보이는 테두리를 액자에 딱 맞춘다. 내장 웹 탭(WPF)은 보정하지 않는다.
 - 순수 계산은 WPF에 의존하지 않는 정적 클래스로 빼고 단위 테스트로 검증한다.
-  - `SidebarWheelLayout`: 기준점 72%·거리별 배율·최근 본 순서 정렬·현재 탭 맨 아래 배치·기준점 여백/스크롤 계산
+  - `SidebarWheelLayout`: 기준점 72%·동일 배율(1.00)·최근 본 순서 정렬·현재 탭 맨 아래 배치·기준점 여백/스크롤 계산
+  - `WindowFrameBounds`: 보이지 않는 DWM 테두리 inset 계산·타일 사각형 확장(실패·비정상 값은 보정 0)
   - `DestinationCycle`: 다음(가장 오래 안 본 탭)/이전(방금 보던 탭) 전환 대상 선택
   - `ReleaseHistoryParser`: GitHub Releases 응답 파싱
   - `UpdateIndicator`: 상단 업데이트 표시 문구(`0.4.5 → 0.5.0`, `· 42%`, `최신 v0.5.0`)
@@ -103,7 +106,7 @@ src/InputHack/
   ReleaseHistoryParser.cs / Client.cs     GitHub Releases 파싱·요청
   RegisterWindow.xaml / .xaml.cs    열린 창 목록에서 등록
   WindowFinder.cs / NativeMethods.cs      창 열거·찾기·이동·아이콘
-  Destination.cs / DestinationCycle.cs / SidebarWheelLayout.cs / UpdateIndicator.cs / WebUnreadBadge.cs
+  Destination.cs / DestinationCycle.cs / SidebarWheelLayout.cs / WindowFrameBounds.cs / UpdateIndicator.cs / WebUnreadBadge.cs
 ```
 
 ## 빌드
