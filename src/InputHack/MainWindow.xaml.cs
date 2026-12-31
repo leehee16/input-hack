@@ -91,8 +91,7 @@ public partial class MainWindow : Window
 
     private async Task ActivateAsync(Destination destination)
     {
-        OpenWindow? window = WindowFinder.FindByExe(
-            destination.ExePath, destination.WindowTitle, OwnHandle);
+        OpenWindow? window = WindowFinder.FindDestination(destination, OwnHandle);
         if (window is null)
         {
             if (!File.Exists(destination.ExePath))
@@ -109,8 +108,7 @@ public partial class MainWindow : Window
             for (int i = 0; i < 50 && window is null; i++)
             {
                 await Task.Delay(200);
-                window = WindowFinder.FindByExe(
-                    destination.ExePath, destination.WindowTitle, OwnHandle);
+                window = WindowFinder.FindDestination(destination, OwnHandle);
             }
         }
         if (window is null)
@@ -178,6 +176,16 @@ public partial class MainWindow : Window
             {
                 string json = File.ReadAllText(StatePath);
                 _state = JsonSerializer.Deserialize<SavedState>(json) ?? new SavedState();
+                // 옛 저장 파일: 이름이 실행 파일 이름이면 창 제목으로 바꾸고 핵심 부분을 채운다.
+                foreach (Destination d in _state.Destinations)
+                {
+                    if (d.TitleKey.Length == 0)
+                        d.TitleKey = WindowFinder.ExtractTitleKey(d.WindowTitle);
+                    if (d.WindowTitle.Length > 0 &&
+                        string.Equals(d.Name, Path.GetFileNameWithoutExtension(d.ExePath),
+                            StringComparison.OrdinalIgnoreCase))
+                        d.Name = d.WindowTitle;
+                }
             }
         }
         catch

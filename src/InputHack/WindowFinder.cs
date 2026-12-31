@@ -42,21 +42,66 @@ public static class WindowFinder
         return result;
     }
 
-    /// <summary>실행 파일 경로가 같은 창을 찾는다. 제목이 등록 때와 같으면 우선한다.</summary>
-    public static OpenWindow? FindByExe(string exePath, string preferredTitle, IntPtr excludeHandle)
+    // 브라우저 이름처럼 제목 맨 뒤에 붙는 부분. 구분용 핵심 부분에서 제외한다.
+    private static readonly string[] TitleSuffixes =
+    {
+        "Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Brave", "Arc",
+        "Opera", "Vivaldi", "Whale", "Chromium",
+    };
+
+    private static readonly string[] TitleSeparators = { " - ", " — ", " – ", " | ", " · " };
+
+    /// <summary>
+    /// 창 제목에서 구분에 쓸 핵심 부분(사이트/앱 이름 쪽)을 뽑는다.
+    /// 예: "새 대화 - Muse - Google Chrome" → "Muse",
+    ///     "ChatGPT - Google Chrome" → "ChatGPT",
+    ///     "문서.docx - Word" → "Word", 구분자가 없으면 제목 전체.
+    /// </summary>
+    public static string ExtractTitleKey(string title)
+    {
+        string trimmed = title.Trim();
+        if (trimmed.Length == 0)
+            return "";
+        string[] parts = trimmed.Split(TitleSeparators, StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim())
+            .Where(p => p.Length > 0)
+            .ToArray();
+        if (parts.Length <= 1)
+            return trimmed;
+        // 맨 뒤 브라우저 이름을 빼고, 남은 것 중 마지막(사이트/앱 이름 쪽)을 쓴다.
+        if (TitleSuffixes.Contains(parts[^1], StringComparer.OrdinalIgnoreCase))
+            parts = parts[..^1];
+        return parts.Length == 0 ? trimmed : parts[^1];
+    }
+
+    /// <summary>
+    /// 목적지 창을 찾는다. 실행 파일이 같고 제목이 등록 때와 정확히 같은 창을 우선하고,
+    /// 없으면 제목에 핵심 부분(TitleKey)이 든 창을 찾는다.
+    /// 제목이 안 맞는 같은 실행 파일 창은 임의로 가져오지 않는다.
+    /// 제목 정보 없이 실행 파일만 등록한 경우에만 같은 실행 파일 첫 창을 쓴다.
+    /// </summary>
+    public static OpenWindow? FindDestination(Destination destination, IntPtr excludeHandle)
     {
         var candidates = ListOpenWindows(excludeHandle)
-            .Where(w => string.Equals(w.ExePath, exePath, StringComparison.OrdinalIgnoreCase))
+            .Where(w => string.Equals(w.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (candidates.Count == 0)
             return null;
+        OpenWindow? exact = candidates.FirstOrDefault(
+            w => string.Equals(w.Title, destination.WindowTitle, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+            return exact;
+        string key = destination.TitleKey.Length > 0
+            ? destination.TitleKey
+            : ExtractTitleKey(destination.WindowTitle);
+        if (key.Length == 0)
+            return candidates[0];
         return candidates.FirstOrDefault(
-            w => string.Equals(w.Title, preferredTitle, StringComparison.OrdinalIgnoreCase))
-            ?? candidates[0];
+            w => w.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
     }
 
     public static bool IsRunning(Destination destination, IntPtr excludeHandle) =>
-        FindByExe(destination.ExePath, destination.WindowTitle, excludeHandle) is not null;
+        FindDestination(destination, excludeHandle) is not null;
 
     /// <summary>창을 액자 좌표/크기(물리 픽셀)로 옮기고 앞으로 가져온다.</summary>
     public static bool MoveIntoFrame(IntPtr hWnd, Rect framePhysical)

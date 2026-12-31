@@ -37,8 +37,9 @@ public partial class RegisterWindow : Window
         OpenWindow chosen = _windows[index];
         Result = new Destination
         {
-            Name = Path.GetFileNameWithoutExtension(chosen.ExePath),
+            Name = chosen.Title,
             WindowTitle = chosen.Title,
+            TitleKey = WindowFinder.ExtractTitleKey(chosen.Title),
             ExePath = chosen.ExePath,
         };
         DialogResult = true;
