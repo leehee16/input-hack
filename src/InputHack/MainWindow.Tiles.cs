@@ -317,18 +317,119 @@ public partial class MainWindow
         if (!NativeMethods.GetWindowPlacement(handle, ref placement))
             return null;
 
-        app = new ManagedApp(destination, window.ProcessId, placement, WindowFinder.IsTopmost(handle));
+        // 관리하기 전 z-order 이웃(바로 위 창)을 기억해 둔다. 복원할 때 그 바로 뒤로 되돌린다.
+        // 이웃이 액자 자신이면 쓰지 않는다(그 뒤에 넣으면 다시 가려진다) — HWND_TOP 대체로 둔다.
+        IntPtr originalPrev = NativeMethods.GetWindow(handle, NativeMethods.GW_HWNDPREV);
+        if (originalPrev == OwnHandle)
+            originalPrev = IntPtr.Zero;
+        app = new ManagedApp(destination, window.ProcessId, placement, WindowFinder.IsTopmost(handle), originalPrev);
         _managedApps[handle] = app;
         return app;
     }
 
-    private void HideCompanion(IntPtr handle)
+    /// <summary>
+    /// 보고 있지 않은 하단 앱 창을 정리한다. 기본은 숨기지 않고 액자 바로 뒤로 내려 가리다(z-order).
+    /// 액자가 최소화됐거나(forceHide) 액자에 맞지 않을 때는 액자가 덮지 못하므로 SW_HIDE한다.
+    /// </summary>
+    private void HideCompanion(IntPtr handle, bool forceHide = false)
     {
         if (handle == _activeAppHandle || !_managedApps.TryGetValue(handle, out ManagedApp? app) ||
             !IsSameWindow(handle, app))
             return;
-        NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
-        WindowFinder.SetStacking(handle, app.OriginalTopmost, raise: false);
+        if (forceHide || WindowState == WindowState.Minimized)
+        {
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
+            return;
+        }
+        _parkedHiddenWithHost.Remove(handle);
+        WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
+    }
+
+    private bool IsTileHandle(IntPtr handle) =>
+        _nativeTiles.Values.Any(tile => tile.Handle == handle);
+
+    /// <summary>액자 최소화 직전: 액자 뒤에 가려 두었던 앱 창들은 액자가 덮지 못하므로 잠시 숨긴다.</summary>
+    private void HideParkedApps()
+    {
+        foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
+        {
+            if (handle == _activeAppHandle || IsTileHandle(handle) || !IsSameWindow(handle, app))
+                continue;
+            if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
+                continue;
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
+            _parkedHiddenWithHost.Add(handle);
+        }
+    }
+
+    /// <summary>액자 복원: 최소화 때 숨겼던 앱 창을 다시 액자 바로 뒤로 돌려놓는다.</summary>
+    private void ShowParkedApps()
+    {
+        foreach (IntPtr handle in _parkedHiddenWithHost.ToArray())
+        {
+            _parkedHiddenWithHost.Remove(handle);
+            if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app) ||
+                NativeMethods.IsIconic(handle))
+                continue;
+            WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_SHOWNOACTIVATE);
+        }
+    }
+
+    /// <summary>액자 topmost 설정이 바뀌면(z-order 밴드 변경) 가려 둔 앱 창을 새 밴드의 액자 뒤로 다시 끼운다.</summary>
+    private void ReparkParkedApps()
+    {
+        if (_closed || WindowState == WindowState.Minimized)
+            return;
+        foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
+        {
+            if (handle == _activeAppHandle || IsTileHandle(handle) || !IsSameWindow(handle, app))
+                continue;
+            if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
+                continue;
+            WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
+        }
+    }
+
+    /// <summary>액자 이동·크기 변경 때 가려 둔 앱 창도 같은 위치·크기로 맞춰 액자 밖으로 드러나지 않게 한다.</summary>
+    private void SyncParkedApps()
+    {
+        if (_closed || WindowState == WindowState.Minimized || PresentationSource.FromVisual(FrameGrid) is null)
+            return;
+        foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
+        {
+            if (handle == _activeAppHandle || IsTileHandle(handle) || !IsSameWindow(handle, app))
+                continue;
+            if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
+                continue;
+            FitAppWindow(handle, GetPhysicalTileBounds(0, app.Destination), restore: false);
+        }
+    }
+
+    /// <summary>
+    /// 1초 확인 때마다: 가려 둔 앱 창이 스스로 앞으로 올라오면 다시 액자 뒤로 내리고,
+    /// 보고 있는 앱 창이 뒤로 밀렸으면 액자 앞으로 다시 올린다.
+    /// </summary>
+    private void EnforceParkedApps()
+    {
+        if (_closed || _syncingApp || _syncingTiles || WindowState == WindowState.Minimized)
+            return;
+        foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
+        {
+            if (handle == _activeAppHandle || IsTileHandle(handle) || !IsSameWindow(handle, app))
+                continue;
+            if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
+                continue;
+            if (WindowFinder.IsBehind(handle, OwnHandle))
+                continue;
+            WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
+            if (NativeMethods.GetForegroundWindow() == handle)
+                BringDestinationToForeground(_activeAppHandle != IntPtr.Zero ? _activeAppHandle : OwnHandle);
+        }
+        IntPtr active = _activeAppHandle;
+        if (active != IntPtr.Zero && NativeMethods.IsWindowVisible(active) && !NativeMethods.IsIconic(active) &&
+            WindowFinder.IsBehind(active, OwnHandle))
+            WindowFinder.SetStacking(active, Topmost, raise: true);
     }
 
     private Button CreateTilePlaceholder(int slot)
@@ -429,10 +530,15 @@ public partial class MainWindow
 
                 bool wasVisible = NativeMethods.IsWindowVisible(handle);
                 if (FitAppWindow(handle, GetPhysicalTileBounds(tile.Slot, destination), restore: true) && RevealApp(handle))
-                    WindowFinder.SetStacking(handle, Topmost, raise: !wasVisible || raiseWindows);
+                {
+                    // 이전에는 SW_HIDE였다가 다시 보일 때만 올렸다. 이제는 가려 둔(액자 뒤) 창이므로
+                    // 액자보다 뒤에 있으면 언제든 액자 앞으로 올린다.
+                    bool raise = !wasVisible || raiseWindows || WindowFinder.IsBehind(handle, OwnHandle);
+                    WindowFinder.SetStacking(handle, Topmost, raise: raise);
+                }
                 else
                 {
-                    HideCompanion(handle);
+                    HideCompanion(handle, forceHide: true);
                     _tilePlaceholders[tile.Slot].Content = $"{destination.DisplayName}\n이 칸의 크기에 맞지 않습니다.";
                 }
             }
