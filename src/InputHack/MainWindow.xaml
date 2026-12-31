@@ -75,7 +75,10 @@
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <!-- hover 배경은 WPF의 IsMouseOver가 아니라 직접 관리하는 DestinationHover로 칠한다.
+                                 목록이 재배치·스크롤되며 마우스 아래 항목이 바뀔 때 IsMouseOver가 옛 항목에
+                                 남아 두 줄에 배경 상자가 동시에 보이는 문제(#46)를 막는다. -->
+                            <Trigger Property="local:MainWindow.DestinationHover" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="#292929"/>
                             </Trigger>
                             <!-- 현재 탭은 배경 톤(AccentSurfaceBrush)과 100% 스케일만으로 구분한다.

@@ -16,6 +16,21 @@ public partial class MainWindow
         DependencyProperty.RegisterAttached("DestinationAttention", typeof(bool), typeof(MainWindow),
             new PropertyMetadata(false));
 
+    /// <summary>
+    /// 지금 마우스 포인터가 실제로 올려진 사이드바 항목인지. WPF의 <c>IsMouseOver</c>는 목록이 재배치·스크롤돼
+    /// 마우스 아래에서 벗어난 항목에 true로 남을 수 있어(#46), 목록을 다시 배치한 뒤 포인터 위치를 다시
+    /// 조사한 값을 이 속성에 넣고 템플릿(hover 배경)은 이 속성만 본다.
+    /// </summary>
+    public static readonly DependencyProperty DestinationHoverProperty =
+        DependencyProperty.RegisterAttached("DestinationHover", typeof(bool), typeof(MainWindow),
+            new PropertyMetadata(false));
+
+    public static bool GetDestinationHover(DependencyObject element) =>
+        (bool)element.GetValue(DestinationHoverProperty);
+
+    public static void SetDestinationHover(DependencyObject element, bool value) =>
+        element.SetValue(DestinationHoverProperty, value);
+
     private readonly Dictionary<Destination, TextBlock> _keyLabels = new();
     private readonly Dictionary<Destination, TextBlock> _activityLabels = new();
 
