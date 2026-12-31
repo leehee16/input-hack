@@ -4,8 +4,7 @@
         Title="입력창 해킹"
         Width="1100" Height="760"
         WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
+        Background="#141419"
         Topmost="True"
         ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="True">
@@ -29,10 +28,17 @@
             </DockPanel>
         </Border>
 
-        <!-- 오른쪽 액자: 배경이 비어 있어 목적지 창이 그대로 보이고 클릭이 통과한다 -->
+        <!-- 오른쪽 액자: 웹 목적지는 WebView2가 여기 표시되고,
+             앱 목적지는 이 영역 좌표/크기로 창을 옮겨 그 위에 올린다 -->
         <Border x:Name="FrameBorder" Grid.Column="1"
                 BorderBrush="#4A4A55" BorderThickness="2"
-                CornerRadius="0,10,10,0"
-                IsHitTestVisible="False"/>
+                CornerRadius="0,10,10,0">
+            <Grid x:Name="FrameGrid">
+                <TextBlock x:Name="FramePlaceholder"
+                           Text="왼쪽 아이콘을 눌러 목적지를 여세요"
+                           Foreground="#777788" FontSize="14"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

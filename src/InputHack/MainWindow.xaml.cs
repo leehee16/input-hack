@@ -6,18 +6,30 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 
 namespace InputHack;
 
 public partial class MainWindow : Window
 {
-    private static readonly string StatePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "InputHack", "destinations.json");
+    private static readonly string StateDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InputHack");
+    private static readonly string StatePath = Path.Combine(StateDir, "destinations.json");
+    /// <summary>내장 브라우저 로그인 프로필. 프로그램 전용 폴더를 쓴다.</summary>
+    private static readonly string WebView2ProfileDir = Path.Combine(StateDir, "WebView2Profile");
 
     private SavedState _state = new();
     private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>웹 목적지마다 유지하는 WebView2. 초안이 탭 안에 남는다.</summary>
+    private readonly Dictionary<Destination, WebView2> _webViews = new();
+    private readonly Dictionary<Destination, Image> _iconImages = new();
+    private CoreWebView2Environment? _webEnvironment;
+    private Destination? _active;
+    private IntPtr _activeAppHandle = IntPtr.Zero;
 
     public MainWindow()
     {
@@ -40,6 +52,7 @@ public partial class MainWindow : Window
     private void RebuildIcons()
     {
         IconStack.Children.Clear();
+        _iconImages.Clear();
         foreach (Destination destination in _state.Destinations)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -47,19 +60,33 @@ public partial class MainWindow : Window
             {
                 Width = 36,
                 Height = 36,
-                Source = WindowFinder.GetExeIcon(destination.ExePath),
+                Source = destination.IsWeb
+                    ? null
+                    : WindowFinder.GetExeIcon(destination.ExePath),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
-            var label = new TextBlock
+            _iconImages[destination] = image;
+            panel.Children.Add(image);
+            if (destination.IsWeb && image.Source is null)
+            {
+                // 파비콘이 오기 전에는 이름 첫 글자를 보여준다.
+                panel.Children.Insert(0, new TextBlock
+                {
+                    Text = destination.Name.Length > 0 ? destination.Name[..1] : "웹",
+                    Foreground = Brushes.White,
+                    FontSize = 20,
+                    FontWeight = FontWeights.Bold,
+                    TextAlignment = TextAlignment.Center,
+                });
+            }
+            panel.Children.Add(new TextBlock
             {
                 Text = destination.Name,
                 Foreground = Brushes.White,
                 FontSize = 11,
                 TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            panel.Children.Add(image);
-            panel.Children.Add(label);
+            });
 
             var button = new Button
             {
@@ -67,7 +94,9 @@ public partial class MainWindow : Window
                 Tag = destination,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                ToolTip = $"{destination.Name}\n{destination.ExePath}\n오른쪽 클릭: 등록 해제",
+                ToolTip = destination.IsWeb
+                    ? $"{destination.Name}\n{destination.Url}\n오른쪽 클릭: 등록 해제"
+                    : $"{destination.Name}\n{destination.ExePath}\n오른쪽 클릭: 등록 해제",
                 Cursor = Cursors.Hand,
             };
             button.Click += async (_, _) => await ActivateAsync(destination);
@@ -83,13 +112,87 @@ public partial class MainWindow : Window
         foreach (object child in IconStack.Children)
         {
             if (child is Button button && button.Tag is Destination destination)
-                button.Opacity = WindowFinder.IsRunning(destination, OwnHandle) ? 1.0 : 0.35;
+            {
+                bool running = destination.IsWeb
+                    ? _webViews.ContainsKey(destination)
+                    : WindowFinder.IsRunning(destination, OwnHandle);
+                button.Opacity = running ? 1.0 : 0.35;
+            }
         }
     }
 
-    // ---------- 목적지 켜기 / 액자에 넣기 ----------
+    // ---------- 목적지 켜기 ----------
 
     private async Task ActivateAsync(Destination destination)
+    {
+        if (destination.IsWeb)
+            await ActivateWebAsync(destination);
+        else
+            await ActivateAppAsync(destination);
+        RefreshRunningStates();
+    }
+
+    private async Task ActivateWebAsync(Destination destination)
+    {
+        _active = destination;
+        _activeAppHandle = IntPtr.Zero;
+        if (!_webViews.TryGetValue(destination, out WebView2? webView))
+        {
+            webView = new WebView2 { Visibility = Visibility.Collapsed };
+            _webViews[destination] = webView;
+            FrameGrid.Children.Add(webView);
+            try
+            {
+                _webEnvironment ??= await CoreWebView2Environment.CreateAsync(
+                    userDataFolder: WebView2ProfileDir);
+                await webView.EnsureCoreWebView2Async(_webEnvironment);
+                webView.CoreWebView2.DocumentTitleChanged += (_, _) =>
+                {
+                    string title = webView.CoreWebView2.DocumentTitle;
+                    if (title.Length > 0 && destination.Name == HostOf(destination.Url))
+                    {
+                        destination.Name = title;
+                        SaveState();
+                        RebuildIcons();
+                    }
+                };
+                webView.CoreWebView2.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
+                webView.Source = new Uri(destination.Url);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this,
+                    $"내장 브라우저를 열지 못했습니다.\n{ex.Message}\n\nWebView2 런타임이 설치돼 있는지 확인해 주세요.",
+                    "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        foreach (WebView2 other in _webViews.Values)
+            other.Visibility = other == webView ? Visibility.Visible : Visibility.Collapsed;
+        FramePlaceholder.Visibility = Visibility.Collapsed;
+        Activate();
+        webView.Focus();
+    }
+
+    private void UpdateFavicon(Destination destination, WebView2 webView)
+    {
+        string faviconUri = webView.CoreWebView2.FaviconUri;
+        if (faviconUri.Length == 0 || !_iconImages.TryGetValue(destination, out Image? image))
+            return;
+        try
+        {
+            image.Source = new BitmapImage(new Uri(faviconUri));
+        }
+        catch
+        {
+            // 파비콘을 못 받아도 이름 첫 글자로 충분하다.
+        }
+    }
+
+    private static string HostOf(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ? uri.Host : url;
+
+    private async Task ActivateAppAsync(Destination destination)
     {
         OpenWindow? window = WindowFinder.FindDestination(destination, OwnHandle);
         if (window is null)
@@ -117,8 +220,15 @@ public partial class MainWindow : Window
                 "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
+        _active = destination;
+        _activeAppHandle = window.Handle;
+        foreach (WebView2 webView in _webViews.Values)
+            webView.Visibility = Visibility.Collapsed;
+        FramePlaceholder.Visibility = Visibility.Visible;
+        FramePlaceholder.Text = destination.Name;
+
         WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
-        RefreshRunningStates();
     }
 
     /// <summary>액자 영역의 화면 좌표(물리 픽셀).</summary>
@@ -153,6 +263,18 @@ public partial class MainWindow : Window
             "입력창 해킹", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK)
             return;
+        if (_webViews.Remove(destination, out WebView2? webView))
+        {
+            FrameGrid.Children.Remove(webView);
+            webView.Dispose();
+        }
+        if (_active == destination)
+        {
+            _active = null;
+            _activeAppHandle = IntPtr.Zero;
+            FramePlaceholder.Visibility = Visibility.Visible;
+            FramePlaceholder.Text = "왼쪽 아이콘을 눌러 목적지를 여세요";
+        }
         _state.Destinations.Remove(destination);
         SaveState();
         RebuildIcons();
@@ -176,9 +298,11 @@ public partial class MainWindow : Window
             {
                 string json = File.ReadAllText(StatePath);
                 _state = JsonSerializer.Deserialize<SavedState>(json) ?? new SavedState();
-                // 옛 저장 파일: 이름이 실행 파일 이름이면 창 제목으로 바꾸고 핵심 부분을 채운다.
                 foreach (Destination d in _state.Destinations)
                 {
+                    // 옛 저장 파일에는 Kind가 없다. 주소가 없으면 앱 목적지로 본다.
+                    if (d.Kind.Length == 0)
+                        d.Kind = d.Url.Length > 0 ? "web" : "app";
                     if (d.TitleKey.Length == 0)
                         d.TitleKey = WindowFinder.ExtractTitleKey(d.WindowTitle);
                     if (d.WindowTitle.Length > 0 &&
@@ -200,7 +324,7 @@ public partial class MainWindow : Window
         _state.Top = Top;
         _state.Width = Width;
         _state.Height = Height;
-        Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+        Directory.CreateDirectory(StateDir);
         string json = JsonSerializer.Serialize(_state,
             new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(StatePath, json);

@@ -37,10 +37,34 @@ public partial class RegisterWindow : Window
         OpenWindow chosen = _windows[index];
         Result = new Destination
         {
+            Kind = "app",
             Name = chosen.Title,
             WindowTitle = chosen.Title,
             TitleKey = WindowFinder.ExtractTitleKey(chosen.Title),
             ExePath = chosen.ExePath,
+        };
+        DialogResult = true;
+    }
+
+    private void RegisterUrl_Click(object sender, RoutedEventArgs e)
+    {
+        string text = UrlBox.Text.Trim();
+        if (text.Length == 0)
+            return;
+        if (!text.Contains("://"))
+            text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            MessageBox.Show(this, "주소를 확인해 주세요. 예: https://claude.ai",
+                "목적지 등록", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        Result = new Destination
+        {
+            Kind = "web",
+            Name = uri.Host,
+            Url = uri.ToString(),
         };
         DialogResult = true;
     }
@@ -56,6 +80,7 @@ public partial class RegisterWindow : Window
             return;
         Result = new Destination
         {
+            Kind = "app",
             Name = Path.GetFileNameWithoutExtension(dialog.FileName),
             WindowTitle = "",
             ExePath = dialog.FileName,
