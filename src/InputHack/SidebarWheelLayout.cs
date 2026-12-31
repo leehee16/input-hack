@@ -89,14 +89,14 @@ public static class SidebarWheelLayout
     }
 
     /// <summary>
-    /// 지금 보고 있는 탭(anchor)을 목록 맨 아래에 두고, 알림이 있는 탭을 그 바로 위로 모은다.
-    /// 나머지 항목은 기본 순서(실행 중 먼저 → 최근에 본 순서)를 유지한다.
+    /// 지금 보고 있는 탭(anchor)을 기준점 자리인 목록 맨 아래에 둔다.
+    /// 나머지 항목은 기본 순서(실행 중 먼저 → 최근에 본 순서)를 그대로 유지하며,
+    /// 알림(빨간 점)은 표시만 할 뿐 순서나 위치를 바꾸지 않는다.
     /// 기준 탭이 없으면 기본 순서를 그대로 돌려준다.
     /// </summary>
     public static List<Destination> Arrange(
         IReadOnlyList<Destination> baseOrder,
-        Destination? anchor,
-        IReadOnlySet<Destination>? attention = null)
+        Destination? anchor)
     {
         var result = new List<Destination>(baseOrder.Count);
         if (anchor is null || !baseOrder.Contains(anchor))
@@ -107,18 +107,8 @@ public static class SidebarWheelLayout
 
         foreach (Destination item in baseOrder)
         {
-            if (!ReferenceEquals(item, anchor) && attention?.Contains(item) != true)
+            if (!ReferenceEquals(item, anchor))
                 result.Add(item);
-        }
-        // 기본 순서의 첫 알림이 기준 탭과 가장 가까운 자리에 오도록 거꾸로 추가한다.
-        if (attention is not null)
-        {
-            for (int index = baseOrder.Count - 1; index >= 0; index--)
-            {
-                Destination item = baseOrder[index];
-                if (!ReferenceEquals(item, anchor) && attention.Contains(item))
-                    result.Add(item);
-            }
         }
         result.Add(anchor);
         return result;

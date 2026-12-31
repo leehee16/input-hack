@@ -159,9 +159,9 @@ public sealed class SidebarWheelLayoutTests
     }
 
     [Fact]
-    public void Arrange_RecentRowsStayOnTopAndAttentionRisesAboveAnchor()
+    public void Arrange_RecentRowsStayOnTopAndAnchorGoesLast()
     {
-        // 위 → 아래: 방금 본 피클 → 점점 오래 안 본 클로드·노션 → 알림 뜬 제미나이 → 지금 보는 챗지피티
+        // 위 → 아래: 방금 본 피클 → 점점 오래 안 본 클로드·노션·제미나이 → 지금 보는 챗지피티
         Destination chatGpt = D("챗지피티"), pickle = D("피클"), claude = D("클로드");
         Destination notion = D("노션"), gemini = D("제미나이");
         var running = new HashSet<Destination> { chatGpt, pickle, claude, notion, gemini };
@@ -175,23 +175,47 @@ public sealed class SidebarWheelLayoutTests
         };
         List<Destination> baseOrder = SidebarWheelLayout.Order(
             [notion, gemini, chatGpt, pickle, claude], running, lastViewed);
-        List<Destination> arranged = SidebarWheelLayout.Arrange(
-            baseOrder, chatGpt, new HashSet<Destination> { gemini });
+        List<Destination> arranged = SidebarWheelLayout.Arrange(baseOrder, chatGpt);
         Assert.Equal([pickle, claude, notion, gemini, chatGpt], arranged);
+    }
+
+    [Fact]
+    public void Arrange_AlertedRowIsNotPromoted_KeepsLastViewedPosition()
+    {
+        // 알림(빨간 점, HasReply)은 표시만 하고 정렬에 쓰지 않는다.
+        // 가장 오래 안 본 제미나이에 알림이 떠 있어도 LastViewed 순서 그대로 맨 아래(현재 탭 바로 위)에 남는다.
+        Destination chatGpt = D("챗지피티"), pickle = D("피클"), claude = D("클로드");
+        Destination notion = D("노션"), gemini = D("제미나이");
+        var running = new HashSet<Destination> { chatGpt, pickle, claude, notion, gemini };
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [chatGpt] = 500,
+            [pickle] = 400,
+            [claude] = 300,
+            [notion] = 200,
+            [gemini] = 100,
+        };
+        List<Destination> ordered = SidebarWheelLayout.Order(
+            [notion, gemini, chatGpt, pickle, claude], running, lastViewed);
+        List<Destination> arranged = SidebarWheelLayout.Arrange(ordered, chatGpt);
+        int alertedIndex = arranged.IndexOf(gemini);
+        int notionIndex = arranged.IndexOf(notion);
+        Assert.Equal([pickle, claude, notion, gemini, chatGpt], arranged);
+        Assert.True(alertedIndex > notionIndex); // 최근에 본 탭들 위로 끌어올려지지 않는다.
     }
 
     [Fact]
     public void Arrange_WithoutAnchorKeepsBaseOrder()
     {
         Destination a = D("A"), b = D("B"), c = D("C");
-        Assert.Equal([a, b, c], SidebarWheelLayout.Arrange([a, b, c], null, new HashSet<Destination> { a }));
+        Assert.Equal([a, b, c], SidebarWheelLayout.Arrange([a, b, c], null));
     }
 
     [Fact]
     public void Arrange_MissingAnchorKeepsBaseOrder()
     {
         Destination a = D("A"), b = D("B"), removed = D("Removed");
-        Assert.Equal([a, b], SidebarWheelLayout.Arrange([a, b], removed, new HashSet<Destination> { a }));
+        Assert.Equal([a, b], SidebarWheelLayout.Arrange([a, b], removed));
     }
 
     [Theory]
@@ -204,23 +228,6 @@ public sealed class SidebarWheelLayoutTests
         Destination anchor = baseOrder[anchorIndex];
         List<Destination> result = SidebarWheelLayout.Arrange(baseOrder, anchor);
         Assert.Equal(baseOrder.Where(item => item != anchor).Append(anchor), result);
-    }
-
-    [Fact]
-    public void Arrange_StacksAttentionDirectlyAboveAnchor()
-    {
-        Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
-        var attention = new HashSet<Destination> { c, d };
-        Assert.Equal([a, e, d, c, b],
-            SidebarWheelLayout.Arrange([a, b, c, d, e], b, attention));
-    }
-
-    [Fact]
-    public void Arrange_AllRowsWithAttentionStillLeaveAnchorLast()
-    {
-        Destination a = D("A"), b = D("B"), c = D("C");
-        Assert.Equal([c, b, a],
-            SidebarWheelLayout.Arrange([a, b, c], a, new HashSet<Destination> { a, b, c }));
     }
 
     [Fact]

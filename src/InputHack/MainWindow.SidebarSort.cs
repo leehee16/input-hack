@@ -10,7 +10,7 @@ public partial class MainWindow
     private readonly Dictionary<Destination, Button> _sidebarRows = new();
     private Destination? _orderAnchor;
 
-    /// <summary>지금 실행 중인 목적지. 매 갱신 때 화면 표시 순서대로 다시 채운다(전환 순환 순서).</summary>
+    /// <summary>지금 실행 중인 목적지. 매 갱신 때 화면 표시 순서대로 다시 채운다(다음/이전 단축키의 후보).</summary>
     private readonly List<Destination> _runningDestinations = new();
 
     private bool _sidebarWheelHooked;
@@ -28,7 +28,7 @@ public partial class MainWindow
 
     /// <summary>
     /// 화면 순서대로 실행 중인 목적지 목록(<see cref="_runningDestinations"/>)을 갱신한다.
-    /// 다음/이전 단축키는 이 순서로 순환한다.
+    /// 다음/이전 단축키는 이 중에서 마지막으로 본 시각(LastViewed)으로 대상을 고른다.
     /// </summary>
     private void SyncRunningOrderToDisplay()
     {
@@ -42,7 +42,9 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 현재 목적지·실행 상태·빨간 점을 기준으로 사이드바 표시 순서를 다시 계산해 자식을 배치한다.
+    /// 현재 목적지·실행 상태를 기준으로 사이드바 표시 순서를 다시 계산해 자식을 배치한다.
+    /// 위 → 아래: 실행 중인 목적지는 최근에 본 순서(내림차순) → 현재 목적지(맨 아래, 72% 기준점) → 미실행.
+    /// 알림(빨간 점)은 순서를 바꾸지 않는다.
     /// 누르고 있는 버튼이나 드래그 대상이 갑자기 움직이지 않도록 조작 중에는 행 순서를 유지한다.
     /// </summary>
     private bool ArrangeSidebarChildren()
@@ -54,14 +56,13 @@ public partial class MainWindow
 
         var running = _runningDestinations.ToHashSet();
         List<Destination> baseOrder = OrderSidebar(running);
-        var attention = _activity.Where(pair => pair.Value.HasReply).Select(pair => pair.Key).ToHashSet();
 
         if (_orderAnchor is null || !_sidebarRows.ContainsKey(_orderAnchor))
             _orderAnchor = null;
         if (_active is not null && _sidebarRows.ContainsKey(_active))
             _orderAnchor = _active;
 
-        List<Destination> ordered = SidebarWheelLayout.Arrange(baseOrder, _orderAnchor, attention);
+        List<Destination> ordered = SidebarWheelLayout.Arrange(baseOrder, _orderAnchor);
         return ApplySidebarChildOrder(ordered);
     }
 
