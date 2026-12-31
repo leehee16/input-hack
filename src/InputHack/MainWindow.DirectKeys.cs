@@ -70,7 +70,7 @@ public partial class MainWindow
         _directKeyHook?.Publish(new DirectKeyboardHook.Snapshot(
             _hotkeyWindow, _activeAppHandle,
             _runningDestinations.Take(10).ToArray(),
-            _runningDestinations.Where(destination => destination.InTabGroup).ToArray(),
+            DestinationCycle.TabGroupTargets(_runningDestinations).ToArray(),
             _requestedDestination ?? _active,
             Keyboard.FocusedElement is TextBoxBase or PasswordBox ||
                 (_active is not null && _webEditorDestinations.Contains(_active))));

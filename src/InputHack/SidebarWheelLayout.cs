@@ -7,6 +7,25 @@ namespace InputHack;
 public static class SidebarWheelLayout
 {
     /// <summary>
+    /// 그룹의 기본 정렬 순서를 만든다. 실행 중인 목적지를 먼저 두고, 같은 실행 상태끼리는
+    /// 최근에 본 순서(내림차순)로 놓는다 — 방금 본 탭(초시계 0)이 맨 위, 오래 안 본 탭이 아래다.
+    /// 본 적 없는 목적지(기록 없음)는 뒤로 보낸다.
+    /// </summary>
+    public static List<Destination> OrderGroup(
+        IEnumerable<Destination> destinations,
+        bool inTabGroup,
+        IReadOnlySet<Destination>? running,
+        IReadOnlyDictionary<Destination, long>? lastViewed)
+    {
+        return destinations
+            .Where(destination => destination.InTabGroup == inTabGroup)
+            .OrderByDescending(destination => running?.Contains(destination) == true)
+            .ThenByDescending(destination => lastViewed is not null &&
+                lastViewed.TryGetValue(destination, out long viewedAt) ? viewedAt : long.MinValue)
+            .ToList();
+    }
+
+    /// <summary>
     /// 현재 탭(휠 중심)을 놓는 사이드바 뷰포트 세로 기준점. 0=맨 위, 1=맨 아래.
     /// 중앙(0.5)보다 아래인 72% 지점에 두어 다른 항목이 위쪽으로 쌓여 보이게 한다.
     /// </summary>

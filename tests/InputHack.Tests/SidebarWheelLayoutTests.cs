@@ -142,6 +142,84 @@ public sealed class SidebarWheelLayoutTests
     }
 
     [Fact]
+    public void OrderGroup_PutsRecentlyViewedAtTopAndOlderBelow()
+    {
+        Destination pickle = D("피클"), claude = D("클로드"), notion = D("노션"), chatGpt = D("챗지피티");
+        var running = new HashSet<Destination> { pickle, claude, notion, chatGpt };
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [chatGpt] = 400, // 지금 보고 있음
+            [pickle] = 300,  // 방금 전까지 봄 (초시계 0)
+            [claude] = 200,  // 5분 전
+            [notion] = 100,  // 30분 전
+        };
+        List<Destination> ordered = SidebarWheelLayout.OrderGroup(
+            [notion, pickle, chatGpt, claude], inTabGroup: true, running, lastViewed);
+        Assert.Equal([chatGpt, pickle, claude, notion], ordered);
+    }
+
+    [Fact]
+    public void OrderGroup_PlacesRunningBeforeStoppedAndUnviewedLast()
+    {
+        Destination runningRecent = D("RunningRecent"), runningOld = D("RunningOld");
+        Destination stoppedRecent = D("StoppedRecent"), neverViewed = D("NeverViewed");
+        var running = new HashSet<Destination> { runningRecent, runningOld, neverViewed };
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [stoppedRecent] = 900,
+            [runningRecent] = 300,
+            [runningOld] = 100,
+        };
+        List<Destination> ordered = SidebarWheelLayout.OrderGroup(
+            [stoppedRecent, neverViewed, runningOld, runningRecent], true, running, lastViewed);
+        Assert.Equal([runningRecent, runningOld, neverViewed, stoppedRecent], ordered);
+    }
+
+    [Fact]
+    public void OrderGroup_FiltersByGroupWithSameRule()
+    {
+        Destination tab = D("Tab"), excluded = D("Excluded", inTabGroup: false);
+        var lastViewed = new Dictionary<Destination, long> { [tab] = 100, [excluded] = 200 };
+        Assert.Equal([excluded], SidebarWheelLayout.OrderGroup([tab, excluded], false, null, lastViewed));
+        Assert.Equal([tab], SidebarWheelLayout.OrderGroup([tab, excluded], true, null, lastViewed));
+    }
+
+    [Fact]
+    public void Arrange_RecentRowsStayOnTopAndAttentionRisesAboveAnchor()
+    {
+        // 위 → 아래: 방금 본 피클 → 점점 오래 안 본 클로드·노션 → 알림 뜬 제미나이 → 지금 보는 챗지피티
+        Destination chatGpt = D("챗지피티"), pickle = D("피클"), claude = D("클로드");
+        Destination notion = D("노션"), gemini = D("제미나이");
+        var running = new HashSet<Destination> { chatGpt, pickle, claude, notion, gemini };
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [chatGpt] = 500,
+            [pickle] = 400,
+            [claude] = 300,
+            [notion] = 200,
+            [gemini] = 100,
+        };
+        List<Destination> baseOrder = SidebarWheelLayout.OrderGroup(
+            [notion, gemini, chatGpt, pickle, claude], true, running, lastViewed);
+        List<Destination> arranged = SidebarWheelLayout.Arrange(
+            baseOrder, [], chatGpt, null, new HashSet<Destination> { gemini });
+        Assert.Equal([pickle, claude, notion, gemini, chatGpt], arranged);
+    }
+
+    [Fact]
+    public void Arrange_WithExcludedGroupSelected_KeepsTabGroupRecentOrder()
+    {
+        Destination recent = D("Recent"), older = D("Older"), anchor = D("TabAnchor");
+        Destination google = D("Google", inTabGroup: false), other = D("Other", inTabGroup: false);
+        var lastViewed = new Dictionary<Destination, long> { [anchor] = 300, [recent] = 250, [older] = 100 };
+        List<Destination> tabBase = SidebarWheelLayout.OrderGroup([older, anchor, recent], true,
+            new HashSet<Destination> { anchor, recent, older }, lastViewed);
+        List<Destination> arranged = SidebarWheelLayout.Arrange(
+            tabBase, [google, other], anchor, google, new HashSet<Destination> { google });
+        Assert.Equal([recent, older, anchor, other, google], arranged);
+    }
+
+    [Fact]
     public void Arrange_RecentOrStoppedRowDoesNotTakeLastSlotFromActiveRow()
     {
         Destination old = D("Old"), active = D("Active"), recent = D("Recent"), stopped = D("Stopped");
