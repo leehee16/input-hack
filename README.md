@@ -20,7 +20,7 @@
 
 ## 설계
 
-- C# + WPF, .NET 8 (`net8.0-windows`), 외부 패키지 없음.
+- C# + WPF, .NET 11 (`net11.0-windows`), 외부 패키지 없음.
 - 창 열거·이동은 Win32 API P/Invoke: `EnumWindows`, `GetWindowText`,
   `GetWindowThreadProcessId`, `SetWindowPos`, `SetForegroundWindow`, `IsWindow` 등.
 - 창 찾기는 실행 파일이 같고 제목이 맞는 창을 기준으로 한다. 등록 때 제목과 정확히 같은
@@ -43,7 +43,7 @@ src/InputHack/
 
 ## 빌드
 
-윈도우에서 .NET 8 SDK가 필요하다.
+윈도우에서 .NET 11 SDK가 필요하다. `dotnet --version`으로 확인한다.
 
 ```powershell
 dotnet build src/InputHack -c Release
