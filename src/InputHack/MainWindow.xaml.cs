@@ -142,7 +142,8 @@ public partial class MainWindow : Window
 
             string alertTooltip = destination.AlertRegion is { } region
                 ? $"\n알림 영역 지정됨 · {(region.Enabled ? "켜짐" : "꺼짐")} · " +
-                  (region.Mode == AlertMode.Changed ? "바뀔 때 알림" : "정지하면 알림")
+                  (region.Mode == AlertMode.Changed ? "바뀔 때 알림" : "정지하면 알림") +
+                  $" · 감도 {AlertSensitivityPresets.Get(region.Sensitivity).Name}"
                 : "";
             var button = new Button
             {

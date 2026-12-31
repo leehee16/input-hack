@@ -11,9 +11,6 @@ namespace InputHack;
 
 public partial class MainWindow
 {
-    /// <summary>안티에일리어싱 같은 미세한 색 차이는 변화로 세지 않는다(채널 차이 8/255 이하 무시).</summary>
-    private const int AlertChannelTolerance = 8;
-
     /// <summary>캡처 한 번이 이보다 오래 걸리면 그 주기는 건너뛴다(숨긴 WebView2에서 완료가 안 오는 경우 대비).</summary>
     private static readonly TimeSpan AlertCaptureTimeout = TimeSpan.FromSeconds(2);
 
@@ -112,15 +109,22 @@ public partial class MainWindow
         if (_alertSamplers.TryGetValue(destination, out AlertSampler? existing))
             return existing;
 
-        // 샘플 주기(1초)·임계치(BusyThreshold 0.005, BusySamples 2, SettleDuration 4초, ChangedCooldown 4초)는
-        // AlertStateMachineOptions 기본값을 그대로 쓰고 알림 방식(Mode)만 목적지 설정을 따른다.
-        var machine = new AlertStateMachine(new AlertStateMachineOptions { Mode = region.Mode });
+        // 샘플 주기(1초)·정지 시간(SettleDuration 4초, ChangedCooldown 4초)은 AlertStateMachineOptions 기본값을 쓰고,
+        // 변화 임계치·연속 횟수·채널 허용치는 목적지의 감도 프리셋(Sensitivity), 알림 방식은 Mode를 따른다.
+        AlertSensitivityPreset preset = AlertSensitivityPresets.Get(region.Sensitivity);
+        var machine = new AlertStateMachine(new AlertStateMachineOptions
+        {
+            Mode = region.Mode,
+            BusyThreshold = preset.BusyThreshold,
+            BusySamples = preset.BusySamples,
+            ChangedSamples = preset.ChangedSamples,
+        });
         machine.Settled += () => OnAlertTriggered(destination);
         machine.Changed += () => OnAlertTriggered(destination);
         var sampler = new AlertSampler
         {
             Machine = machine,
-            Tracker = new PixelChangeTracker { ChannelTolerance = AlertChannelTolerance },
+            Tracker = new PixelChangeTracker { ChannelTolerance = preset.ChannelTolerance },
             Snapshot = region.Clone(),
         };
         _alertSamplers[destination] = sampler;
@@ -128,7 +132,7 @@ public partial class MainWindow
     }
 
     private static bool SameWatchRegion(WatchRegion a, WatchRegion b) =>
-        a.Enabled == b.Enabled && a.Mode == b.Mode &&
+        a.Enabled == b.Enabled && a.Mode == b.Mode && a.Sensitivity == b.Sensitivity &&
         a.X == b.X && a.Y == b.Y && a.W == b.W && a.H == b.H;
 
     /// <summary>판정기·추적기·진행 중 표시만 비운다(빨간 점은 그대로 둔다).</summary>

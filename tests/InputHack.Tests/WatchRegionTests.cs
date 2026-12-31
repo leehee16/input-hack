@@ -91,6 +91,87 @@ public class WatchRegionTests
         Assert.Same(region, WatchRegion.Normalize(region));
     }
 
+    // 감도 프리셋: 보통(기본) 2.5% · 16/255 · 3회, 민감 0.8% · 10/255 · 2회, 둔감 5% · 24/255 · 3회.
+    [Fact]
+    public void SensitivityPresets_HaveExpectedThresholdsAndCounts()
+    {
+        AlertSensitivityPreset high = AlertSensitivityPresets.Get(AlertSensitivity.High);
+        Assert.Equal(0.008, high.BusyThreshold, 9);
+        Assert.Equal(10, high.ChannelTolerance);
+        Assert.Equal(2, high.BusySamples);
+        Assert.Equal(2, high.ChangedSamples);
+        Assert.Equal("민감 (0.8% · 작은 버튼용)", high.MenuHeader);
+
+        AlertSensitivityPreset normal = AlertSensitivityPresets.Get(AlertSensitivity.Normal);
+        Assert.Equal(0.025, normal.BusyThreshold, 9);
+        Assert.Equal(16, normal.ChannelTolerance);
+        Assert.Equal(3, normal.BusySamples);
+        Assert.Equal(2, normal.ChangedSamples);
+        Assert.Equal("보통 (2.5% · 기본)", normal.MenuHeader);
+
+        AlertSensitivityPreset low = AlertSensitivityPresets.Get(AlertSensitivity.Low);
+        Assert.Equal(0.05, low.BusyThreshold, 9);
+        Assert.Equal(24, low.ChannelTolerance);
+        Assert.Equal(3, low.BusySamples);
+        Assert.Equal(3, low.ChangedSamples);
+        Assert.Equal("둔감 (5% · 넓은 화면용)", low.MenuHeader);
+    }
+
+    [Fact]
+    public void Sensitivity_DefaultsToNormal()
+    {
+        var region = new WatchRegion { X = 0.1, Y = 0.1, W = 0.2, H = 0.2 };
+
+        Assert.Equal(AlertSensitivity.Normal, AlertSensitivityPresets.Default);
+        Assert.Equal(AlertSensitivity.Normal, region.Sensitivity);
+        Assert.Equal(AlertSensitivity.Normal, region.Clone().Sensitivity);
+
+        region.Sensitivity = AlertSensitivity.High;
+        Assert.Equal(AlertSensitivity.High, region.Clone().Sensitivity);
+    }
+
+    [Fact]
+    public void Sensitivity_UnknownOrOldSavedValue_FallsBackToNormal()
+    {
+        Assert.Equal(AlertSensitivity.Normal, AlertSensitivityPresets.Normalize((AlertSensitivity)99));
+        Assert.Equal(AlertSensitivity.High, AlertSensitivityPresets.Normalize(AlertSensitivity.High));
+
+        var region = new WatchRegion
+        {
+            X = 0.1, Y = 0.1, W = 0.2, H = 0.2, Sensitivity = (AlertSensitivity)99,
+        };
+        Assert.Equal(AlertSensitivity.Normal, WatchRegion.Normalize(region)!.Sensitivity);
+    }
+
+    [Fact]
+    public void WatchRegion_OldJsonWithoutSensitivity_ReadsAsNormal()
+    {
+        // 감도 필드가 없던 옛 저장 파일.
+        const string oldJson = """{ "X": 0.1, "Y": 0.1, "W": 0.2, "H": 0.2, "Enabled": true, "Mode": "Settled" }""";
+
+        WatchRegion? region = JsonSerializer.Deserialize<WatchRegion>(oldJson);
+
+        Assert.NotNull(region);
+        Assert.Equal(AlertSensitivity.Normal, region!.Sensitivity);
+        Assert.Equal(AlertSensitivity.Normal, WatchRegion.Normalize(region)!.Sensitivity);
+    }
+
+    [Fact]
+    public void WatchRegion_SerializesSensitivityAsReadableJson()
+    {
+        var region = new WatchRegion
+        {
+            X = 0.1, Y = 0.1, W = 0.2, H = 0.2, Enabled = true, Sensitivity = AlertSensitivity.High,
+        };
+
+        string json = JsonSerializer.Serialize(region);
+
+        Assert.Contains("\"Sensitivity\":\"High\"", json);
+
+        WatchRegion? restored = JsonSerializer.Deserialize<WatchRegion>(json);
+        Assert.Equal(AlertSensitivity.High, restored!.Sensitivity);
+    }
+
     [Fact]
     public void Normalize_KeepsValidAndResetsUnknownMode()
     {

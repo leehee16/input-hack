@@ -49,6 +49,15 @@ public partial class MainWindow
     private ContextMenu CreateDestinationMenu(Destination destination)
     {
         var menu = new ContextMenu();
+        // 맨 위에 대상 탭 이름을 보여 줘, 지금 보고 있는 탭과 다른 아이콘을 우클릭해도 누구 메뉴인지 알 수 있다.
+        string headerName = string.IsNullOrWhiteSpace(destination.DisplayName) ? "(이름 없음)" : destination.DisplayName;
+        menu.Items.Add(new MenuItem
+        {
+            Header = headerName,
+            IsEnabled = false,
+            FontWeight = FontWeights.SemiBold,
+        });
+        menu.Items.Add(new Separator());
         var rename = new MenuItem { Header = "탭 이름 바꾸기…" };
         rename.Click += (_, _) => RenameDestination(destination);
         var resetName = new MenuItem { Header = "기본 이름으로 복원", IsEnabled = destination.CustomName is not null };

@@ -26,11 +26,11 @@ public enum AlertMode
 /// <summary>판정기 설정값. 생성자에 넘겨 임계치·샘플 수·정지 시간을 조절한다.</summary>
 public sealed class AlertStateMachineOptions
 {
-    /// <summary>변화로 볼 최소 changeRatio(0~1). 기본 0.005.</summary>
-    public double BusyThreshold { get; init; } = 0.005;
+    /// <summary>변화로 볼 최소 changeRatio(0~1). 기본 0.025(2.5%, 감도 보통 프리셋).</summary>
+    public double BusyThreshold { get; init; } = 0.025;
 
-    /// <summary>연속으로 변화가 감지돼야 Busy로 보는 샘플 수. 기본 2.</summary>
-    public int BusySamples { get; init; } = 2;
+    /// <summary>연속으로 변화가 감지돼야 Busy로 보는 샘플 수. 기본 3(감도 보통 프리셋).</summary>
+    public int BusySamples { get; init; } = 3;
 
     /// <summary>마지막 변화 뒤 이만큼 무변화가 이어지면 Settled로 본다. 기본 4초(3~5초 범위 권장).</summary>
     public TimeSpan SettleDuration { get; init; } = TimeSpan.FromSeconds(4);
