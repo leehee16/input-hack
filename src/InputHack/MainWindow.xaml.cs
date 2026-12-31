@@ -231,7 +231,16 @@ public partial class MainWindow : Window
         FramePlaceholder.Visibility = Visibility.Visible;
         FramePlaceholder.Text = destination.Name;
 
-        WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
+        bool fitted = WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
+        if (!fitted)
+        {
+            MessageBox.Show(this,
+                $"'{destination.Name}' 창이 액자 크기를 받아들이지 않았습니다.\n" +
+                "최대화를 풀고 크기를 강제해 봤지만 창 크기가 액자와 다릅니다.\n" +
+                "앱의 최소 크기가 액자보다 크거나, 관리자 권한으로 뜬 앱일 수 있습니다.\n" +
+                "웹 화면이면 주소로 등록하면 내장 브라우저로 열립니다.",
+                "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     /// <summary>액자가 움직이면 지금 보고 있는 앱 창을 액자 자리로 다시 맞춘다.</summary>
@@ -240,7 +249,7 @@ public partial class MainWindow : Window
         if (_active is { IsWeb: false } && _activeAppHandle != IntPtr.Zero &&
             NativeMethods.IsWindow(_activeAppHandle))
         {
-            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical());
+            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical(), foreground: false);
         }
     }
 
