@@ -34,9 +34,15 @@ public partial class MainWindow : Window
     private bool _closed;
     private bool _syncingApp;
     private bool _appMinimizedWithHost;
+    /// <summary>액자 최소화로 잠시 SW_HIDE한, 뒤에 가려 둔 앱 창들. 액자를 복원하면 다시 액자 뒤로 돌려놓는다.</summary>
+    private readonly HashSet<IntPtr> _parkedHiddenWithHost = new();
 
+    /// <summary>
+    /// 관리 중인 앱 창 하나의 원래 상태. 액자 뒤로 내려 가리는 z-order 방식이라
+    /// 원래 위치·크기·topmost·앞뒤 순서(OriginalPrevHandle)를 함께 기억했다가 복원한다.
+    /// </summary>
     private sealed record ManagedApp(Destination Destination, uint ProcessId,
-        NativeMethods.WINDOWPLACEMENT OriginalPlacement, bool OriginalTopmost);
+        NativeMethods.WINDOWPLACEMENT OriginalPlacement, bool OriginalTopmost, IntPtr OriginalPrevHandle);
 
     public MainWindow()
     {
@@ -53,6 +59,7 @@ public partial class MainWindow : Window
         {
             SyncActiveAppWindow();
             RefreshRunningStates();
+            EnforceParkedApps();
         };
         _pollTimer.Start();
         SourceInitialized += async (_, _) =>
@@ -423,18 +430,17 @@ public partial class MainWindow : Window
         ShowPlaceholder(destination.DisplayName);
 
         bool transitionsDisabled = switchingWindow && WindowFinder.SetTransitionsDisabled(handle, true);
-        bool cloaked = false;
         _syncingApp = true;
         try
         {
             _activeAppHandle = handle;
+            _parkedHiddenWithHost.Remove(handle);
             RefreshTiledLayout();
             if (switchingWindow)
             {
-                if (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
-                    cloaked = WindowFinder.SetCloaked(handle, true);
-                else if (NativeMethods.IsWindowVisible(handle))
-                    NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
+                // 숨기거나 클로킹하지 않고 액자 바로 뒤로 내려 둔 채 크기를 맞춘 뒤,
+                // 액자 앞으로 올린다(클로킹된 창은 DWM이 그리지 않아 화면 캡처가 검게 나온다).
+                WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
             }
 
             // Fit the incoming window before revealing it at its final position.
@@ -452,8 +458,6 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (cloaked)
-                WindowFinder.SetCloaked(handle, false);
             if (transitionsDisabled)
                 WindowFinder.SetTransitionsDisabled(handle, false);
             _syncingApp = false;
@@ -474,6 +478,7 @@ public partial class MainWindow : Window
     {
         SyncActiveAppWindow();
         SyncTiledLayout();
+        SyncParkedApps();
     }
 
     private bool SyncActiveAppWindow()
@@ -516,10 +521,12 @@ public partial class MainWindow : Window
         {
             foreach (var tile in _nativeTiles.Values)
                 HideCompanion(tile.Handle);
+            HideParkedApps();
         }
         else
         {
             SyncTiledLayout(raiseWindows: true);
+            ShowParkedApps();
         }
         IntPtr handle = _activeAppHandle;
         if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
@@ -550,6 +557,13 @@ public partial class MainWindow : Window
         {
             _activeAppHandle = IntPtr.Zero;
             RestoreApp(handle);
+        }
+        else if (handle != IntPtr.Zero && _managedApps.TryGetValue(handle, out ManagedApp? failed) &&
+                 IsSameWindow(handle, failed) && NativeMethods.IsWindowVisible(handle) &&
+                 !NativeMethods.IsIconic(handle))
+        {
+            // 액자에 맞지 않는(액자보다 큰) 창은 뒤에 두어도 가장자리가 드러나므로 맞출 수 있을 때까지 숨긴다.
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
         }
         _active = null;
         UpdateDestinationSelection();
@@ -587,11 +601,15 @@ public partial class MainWindow : Window
             BringDestinationToForeground(OwnHandle);
         if (ParkActiveApp())
             return true;
-        MessageBox.Show(this, "현재 앱 창을 숨길 수 없습니다. 앱을 닫거나 창을 최소화한 뒤 다시 전환해 주세요.",
+        MessageBox.Show(this, "현재 앱 창을 액자 뒤로 옮길 수 없습니다. 앱을 닫거나 창을 최소화한 뒤 다시 전환해 주세요.",
             Title, MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
 
+    /// <summary>
+    /// 지금 보고 있던 앱 창을 숨기지 않고 액자 바로 뒤로 내려 가린다.
+    /// 숨기지 않으므로 창이 계속 그려져 화면 캡처(지정 영역 감시)가 살아 있다.
+    /// </summary>
     private bool ParkActiveApp()
     {
         IntPtr handle = _activeAppHandle;
@@ -601,28 +619,22 @@ public partial class MainWindow : Window
             _appMinimizedWithHost = false;
             return true;
         }
-        bool transitionsDisabled = WindowFinder.SetTransitionsDisabled(handle, true);
-        NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
-        if (transitionsDisabled)
-            WindowFinder.SetTransitionsDisabled(handle, false);
-        if (NativeMethods.IsWindowVisible(handle))
-        {
-            _activeAppHandle = handle;
-            return false;
-        }
         _appMinimizedWithHost = false;
-        WindowFinder.SetStacking(handle, app.OriginalTopmost, raise: false);
-        return true;
+        _parkedHiddenWithHost.Remove(handle);
+        return WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
     }
 
     private void RestoreApp(IntPtr handle)
     {
         _appFits.Remove(handle);
         ForgetAppInput(handle);
+        _parkedHiddenWithHost.Remove(handle);
         if (!_managedApps.Remove(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
             return;
         WindowFinder.SetStacking(handle, app.OriginalTopmost, raise: false);
         NativeMethods.SetWindowPlacement(handle, app.OriginalPlacement);
+        if (app.OriginalPrevHandle != OwnHandle)
+            WindowFinder.RestoreZOrder(handle, app.OriginalTopmost, app.OriginalPrevHandle);
     }
 
     // ---------- 등록 / 해제 ----------
@@ -691,6 +703,7 @@ public partial class MainWindow : Window
         if (SyncActiveAppWindow())
             WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
         SyncTiledLayout(raiseWindows: true);
+        ReparkParkedApps();
         _state.Topmost = Topmost;
         UpdateTopmostButton();
         SaveState();

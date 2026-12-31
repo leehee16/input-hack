@@ -78,6 +78,13 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern IntPtr GetForegroundWindow();
 
+    /// <summary>z-order 사슬에서 이웃 창 핸들(GW_HWNDPREV: 바로 위, GW_HWNDNEXT: 바로 아래).</summary>
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll")]
+    internal static extern bool IsWindow(IntPtr hWnd);
+
     [DllImport("user32.dll")]
     internal static extern bool IsWindowEnabled(IntPtr handle);
 
@@ -133,6 +140,7 @@ internal static class NativeMethods
     internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     internal const int DWMWA_CLOAK = 13;
     internal const int WM_WINDOWPOSCHANGED = 0x0047;
+    internal const uint GW_HWNDPREV = 3;
     internal const int SW_HIDE = 0;
     internal const int SW_SHOWNOACTIVATE = 4;
     internal const int SW_SHOWMINNOACTIVE = 7;

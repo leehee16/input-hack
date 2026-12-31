@@ -157,6 +157,48 @@ public static class WindowFinder
         (NativeMethods.GetWindowLongPtr(handle, NativeMethods.GWL_EXSTYLE).ToInt64() &
          NativeMethods.WS_EX_TOPMOST) != 0;
 
+    /// <summary>
+    /// 창을 숨기지 않고 액자(frameHandle) 바로 뒤(z-order)로 내려 가린다.
+    /// 액자와 같은 topmost 밴드에 끼워 넣어야 액자가 그 창을 덮는다(숨기지 않았으므로 계속 그려진다).
+    /// </summary>
+    internal static bool ParkBehind(IntPtr handle, IntPtr frameHandle, bool frameTopmost)
+    {
+        const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE;
+        if (IsTopmost(handle) != frameTopmost &&
+            !NativeMethods.SetWindowPos(handle,
+                frameTopmost ? NativeMethods.HWND_TOPMOST : NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+            return false;
+        return NativeMethods.SetWindowPos(handle, frameHandle, 0, 0, 0, 0, flags);
+    }
+
+    /// <summary>handle이 reference보다 z-order에서 뒤(아래)에 있는지 위쪽 이웃을 거슬러 올라가 확인한다.</summary>
+    internal static bool IsBehind(IntPtr handle, IntPtr reference)
+    {
+        if (handle == IntPtr.Zero || reference == IntPtr.Zero || handle == reference)
+            return false;
+        IntPtr current = NativeMethods.GetWindow(handle, NativeMethods.GW_HWNDPREV);
+        for (int guard = 0; current != IntPtr.Zero && guard < 512; guard++)
+        {
+            if (current == reference)
+                return true;
+            current = NativeMethods.GetWindow(current, NativeMethods.GW_HWNDPREV);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 관리하기 전 z-order 이웃(originalPrev)이 아직 살아 있고 같은 topmost 밴드면 그 바로 뒤로 되돌린다.
+    /// 이웃이 사라졌으면 건드리지 않는다(안전한 대체 = 현재 밴드 맨 위 유지).
+    /// </summary>
+    internal static bool RestoreZOrder(IntPtr handle, bool originalTopmost, IntPtr originalPrev)
+    {
+        if (originalPrev == IntPtr.Zero || originalPrev == handle ||
+            !NativeMethods.IsWindow(originalPrev) || IsTopmost(originalPrev) != originalTopmost)
+            return false;
+        return NativeMethods.SetWindowPos(handle, originalPrev, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+    }
+
     internal static void SetStacking(IntPtr handle, bool topmost, bool raise)
     {
         const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE;
