@@ -54,6 +54,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AddHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler((_, _) => PublishDirectKeyTargets()), handledEventsToo: true);
+        AddHandler(Keyboard.LostKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler((_, _) => PublishDirectKeyTargets()), handledEventsToo: true);
         LoadState();
         Left = _state.Left;
         Top = _state.Top;
@@ -114,6 +118,7 @@ public partial class MainWindow : Window
             DisposeDestinationShortcuts();
             RemoveDirectKeyHook();
             _pollTimer.Stop();
+            _webAlertTimer?.Stop();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
         };
@@ -323,6 +328,7 @@ public partial class MainWindow : Window
                 }
             };
             browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
+            TrackWebEditorFocus(destination, webView, browser);
             await browser.AddScriptToExecuteOnDocumentCreatedAsync(
                 WebInputMemoryScript).WaitAsync(initializationTimeout);
             if (_closed || !_webViews.ContainsKey(destination))
@@ -365,6 +371,7 @@ public partial class MainWindow : Window
     private void DisposeWebView(Destination destination, WebView2 view)
     {
         _webViews.Remove(destination);
+        UpdateWebEditorFocus(destination, false);
         FrameSurface.Children.Remove(view);
         view.Dispose();
         // 브라우저가 사라지면 그 탭의 알림 감시 상태도 버린다(빨간 점 해제).

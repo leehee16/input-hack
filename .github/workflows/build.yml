@@ -21,3 +21,5 @@ jobs:
           dotnet-version: '11.0.101'
       - name: Build
         run: dotnet build src/InputHack -c Release --nologo
+      - name: Test
+        run: dotnet test tests/InputHack.Tests -c Release --nologo

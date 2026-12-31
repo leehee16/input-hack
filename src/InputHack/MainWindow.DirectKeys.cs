@@ -1,10 +1,16 @@
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 
 namespace InputHack;
 
 public partial class MainWindow
 {
     private readonly List<Destination> _runningDestinations = new();
+    private readonly HashSet<Destination> _webEditorDestinations = new();
     private DirectKeyboardHook? _directKeyHook;
 
     /// <summary>
@@ -65,7 +71,61 @@ public partial class MainWindow
             _hotkeyWindow, _activeAppHandle,
             _runningDestinations.Take(10).ToArray(),
             _runningDestinations.Where(destination => destination.InTabGroup).ToArray(),
-            _requestedDestination ?? _active));
+            _requestedDestination ?? _active,
+            Keyboard.FocusedElement is TextBoxBase or PasswordBox ||
+                (_active is not null && _webEditorDestinations.Contains(_active))));
+    }
+
+    private void TrackWebEditorFocus(Destination destination, WebView2 view, CoreWebView2 browser)
+    {
+        // Null identifies the top-level document. Each frame clears only its own focus state.
+        var focusedEditors = new HashSet<CoreWebView2Frame?>();
+
+        void SetFocus(CoreWebView2Frame? frame, bool focused)
+        {
+            if (_closed || !_webViews.TryGetValue(destination, out WebView2? current) || current != view)
+                return;
+            if (focused ? focusedEditors.Add(frame) : focusedEditors.Remove(frame))
+                UpdateWebEditorFocus(destination, focusedEditors.Count > 0);
+        }
+
+        void ReadMessage(CoreWebView2Frame? frame, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            switch (e.WebMessageAsJson)
+            {
+                case "\"InputHack.editorFocus:1\"":
+                    SetFocus(frame, true);
+                    break;
+                case "\"InputHack.editorFocus:0\"":
+                    SetFocus(frame, false);
+                    break;
+            }
+        }
+
+        void TrackFrame(CoreWebView2Frame frame)
+        {
+            frame.WebMessageReceived += (_, e) => ReadMessage(frame, e);
+            frame.ContentLoading += (_, _) => SetFocus(frame, false);
+            frame.Destroyed += (_, _) => SetFocus(frame, false);
+            frame.FrameCreated += (_, e) => TrackFrame(e.Frame);
+        }
+
+        browser.WebMessageReceived += (_, e) => ReadMessage(null, e);
+        browser.ContentLoading += (_, _) =>
+        {
+            if (_closed || !_webViews.TryGetValue(destination, out WebView2? current) || current != view)
+                return;
+            focusedEditors.Clear();
+            UpdateWebEditorFocus(destination, false);
+        };
+        browser.FrameCreated += (_, e) => TrackFrame(e.Frame);
+    }
+
+    private void UpdateWebEditorFocus(Destination destination, bool focused)
+    {
+        bool changed = focused ? _webEditorDestinations.Add(destination) : _webEditorDestinations.Remove(destination);
+        if (changed && destination == _active)
+            PublishDirectKeyTargets();
     }
 
     private bool IsTabSequenceActive(long now) => _directKeyHook?.IsTabSequenceActive(now) == true;
