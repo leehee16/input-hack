@@ -18,5 +18,6 @@
     <Compile Include="../../src/InputHack/Destination.cs" Link="Destination.cs" />
     <Compile Include="../../src/InputHack/WatchRoiMapper.cs" Link="WatchRoiMapper.cs" />
     <Compile Include="../../src/InputHack/SidebarWheelLayout.cs" Link="SidebarWheelLayout.cs" />
+    <Compile Include="../../src/InputHack/WebUnreadBadge.cs" Link="WebUnreadBadge.cs" />
   </ItemGroup>
 </Project>

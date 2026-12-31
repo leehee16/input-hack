@@ -154,7 +154,8 @@ public partial class MainWindow : Window
                 Source = GetDestinationIcon(destination),
             };
 
-            string alertTooltip = destination.AlertRegion is { } region
+            string alertTooltip = destination.UsesWebEventAlerts ? "\n웹 이벤트 알림 · 켜짐"
+                : destination.AlertRegion is { } region
                 ? $"\n알림 영역 지정됨 · {(region.Enabled ? "켜짐" : "꺼짐")} · " +
                   (region.Mode == AlertMode.Changed ? "바뀔 때 알림" : "정지하면 알림") +
                   $" · 감도 {AlertSensitivityPresets.Get(region.Sensitivity).Name}"
@@ -329,8 +330,9 @@ public partial class MainWindow : Window
             };
             browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
             TrackWebEditorFocus(destination, webView, browser);
+            TrackWebAlerts(destination, webView, browser);
             await browser.AddScriptToExecuteOnDocumentCreatedAsync(
-                WebInputMemoryScript).WaitAsync(initializationTimeout);
+                WebInputMemoryScript + "\n" + WebReplyObserverScript).WaitAsync(initializationTimeout);
             if (_closed || !_webViews.ContainsKey(destination))
                 return null;
             webView.Source = new Uri(destination.Url);
@@ -372,6 +374,7 @@ public partial class MainWindow : Window
     {
         _webViews.Remove(destination);
         UpdateWebEditorFocus(destination, false);
+        _webAlertSubscriptions.Remove(destination);
         FrameSurface.Children.Remove(view);
         view.Dispose();
         // 브라우저가 사라지면 그 탭의 알림 감시 상태도 버린다(빨간 점 해제).

@@ -9,21 +9,46 @@ public partial class MainWindow
     private void AddAlertMenuItems(ContextMenu menu, Destination destination)
     {
         WatchRegion? region = destination.AlertRegion;
+        bool webEvents = destination.UsesWebEventAlerts;
+        if (destination.IsWeb)
+        {
+            var events = new MenuItem
+            {
+                Header = "웹 이벤트 알림",
+                IsCheckable = true,
+                IsChecked = webEvents,
+                ToolTip = "제목의 읽지 않은 개수, 사이트 알림, ChatGPT 답변 완료 감지",
+            };
+            events.Click += (_, _) =>
+            {
+                destination.WebEventAlerts = events.IsChecked;
+                RemoveAlertSampler(destination);
+                SetDestinationAttention(destination, false);
+                ConfigureWebReplyObserver(destination);
+                SaveState();
+                RebuildIcons();
+            };
+            menu.Items.Add(events);
+        }
 
-        var designate = new MenuItem { Header = region is null ? "알림 영역 지정…" : "알림 영역 변경…" };
+        var designate = new MenuItem
+        {
+            Header = region is null ? "알림 영역 지정…" : "알림 영역 변경…",
+            IsEnabled = !webEvents,
+        };
         designate.Click += async (_, _) => await ChooseAlertRegionAsync(destination);
 
-        var clear = new MenuItem { Header = "알림 영역 해제", IsEnabled = region is not null };
+        var clear = new MenuItem { Header = "알림 영역 해제", IsEnabled = !webEvents && region is not null };
         clear.Click += (_, _) => ClearAlertRegion(destination);
 
         var toggle = new MenuItem
         {
             Header = region is { Enabled: true } ? "알림 끄기" : "알림 켜기",
-            IsEnabled = region is not null,
+            IsEnabled = !webEvents && region is not null,
         };
         toggle.Click += (_, _) => ToggleAlertEnabled(destination);
 
-        var modes = new MenuItem { Header = "알림 방식", IsEnabled = region is not null };
+        var modes = new MenuItem { Header = "알림 방식", IsEnabled = !webEvents && region is not null };
         var settled = new MenuItem
         {
             Header = "움직임이 멈추면 알림 (Settled)",
@@ -42,7 +67,7 @@ public partial class MainWindow
         modes.Items.Add(changed);
 
         AlertSensitivity current = region?.Sensitivity ?? AlertSensitivityPresets.Default;
-        var sensitivities = new MenuItem { Header = "알림 감도", IsEnabled = region is not null };
+        var sensitivities = new MenuItem { Header = "알림 감도", IsEnabled = !webEvents && region is not null };
         foreach (AlertSensitivity sensitivity in new[]
                  { AlertSensitivity.High, AlertSensitivity.Normal, AlertSensitivity.Low })
         {

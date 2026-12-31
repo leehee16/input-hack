@@ -60,6 +60,9 @@ public partial class MainWindow
         Lazy<IReadOnlyList<OpenWindow>>? openWindows = null;
         foreach (Destination destination in _state.Destinations)
         {
+            if (destination.UsesWebEventAlerts)
+                continue;
+
             WatchRegion? region = destination.AlertRegion;
             if (hostMinimized)
             {
@@ -294,6 +297,7 @@ public partial class MainWindow
     private bool CanSampleWebAlert(Destination destination, AlertSampler sampler) =>
         !_closed && WindowState != WindowState.Minimized &&
         _state.Destinations.Contains(destination) && _runningDestinations.Contains(destination) &&
+        !destination.UsesWebEventAlerts &&
         destination.AlertRegion is { Enabled: true, IsValid: true } region &&
         SameWatchRegion(sampler.Snapshot, region) && !IsViewingDestination(destination);
 
