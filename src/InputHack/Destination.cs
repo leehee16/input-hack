@@ -169,8 +169,11 @@ public sealed class Destination
     public int FrameScalePercent { get; set; } = 100;
     /// <summary>알림을 감시할 지정 영역(ROI). 없으면 null — 옛 저장 파일에는 없어도 그대로 읽힌다.</summary>
     public WatchRegion? AlertRegion { get; set; }
+    public bool WebEventAlerts { get; set; }
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesWebEventAlerts => IsWeb && WebEventAlerts;
 }
 
 /// <summary>
