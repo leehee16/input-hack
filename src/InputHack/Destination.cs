@@ -4,8 +4,8 @@ namespace InputHack;
 
 /// <summary>
 /// 목적지 안에서 알림을 감시할 영역(ROI).
-/// 액자(칸 안 표시 크기 포함) 영역 기준 정규화 좌표(0~1, 좌상단 원점)라서
-/// 창 크기·DPI·칸 배치가 바뀌어도 같은 화면 부위를 가리킨다.
+/// 액자(표시 크기 포함) 영역 기준 정규화 좌표(0~1, 좌상단 원점)라서
+/// 창 크기·DPI·표시 크기가 바뀌어도 같은 화면 부위를 가리킨다.
 /// </summary>
 public sealed class WatchRegion
 {
@@ -92,7 +92,7 @@ public sealed class Destination
     public string? CustomName { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? Name : CustomName;
-    /// <summary>목적지 종류: "app", "web", "layout".</summary>
+    /// <summary>목적지 종류: "app", "web".</summary>
     public string Kind { get; set; } = "app";
     /// <summary>웹 목적지 주소. Kind가 "web"일 때 쓴다.</summary>
     public string Url { get; set; } = "";
@@ -110,15 +110,11 @@ public sealed class Destination
     public string? CustomIconPng { get; set; }
     public bool InTabGroup { get; set; } = true;
     public long ViewedTimeTicks { get; set; }
-    public bool PinnedInLayout { get; set; }
     public int FrameScalePercent { get; set; } = 100;
-    public int SlotCount { get; set; } = 2;
-    public List<Guid?> LayoutItems { get; set; } = new();
     /// <summary>알림을 감시할 지정 영역(ROI). 없으면 null — 옛 저장 파일에는 없어도 그대로 읽힌다.</summary>
     public WatchRegion? AlertRegion { get; set; }
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
-    public bool IsLayout => string.Equals(Kind, "layout", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -266,7 +262,6 @@ public sealed class SavedState
     public ShortcutSetting NextShortcut { get; set; } = ShortcutSetting.DefaultNext;
     /// <summary>이전 목적지 전환 단축키. 기본 Ctrl + ,</summary>
     public ShortcutSetting PreviousShortcut { get; set; } = ShortcutSetting.DefaultPrevious;
-    public int LayoutSlots { get; set; } = 1;
 
     /// <summary>
     /// 로드한 단축키 설정을 정리한다. 잘못된 값은 기본값으로 되돌리고,

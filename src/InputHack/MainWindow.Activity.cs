@@ -20,8 +20,6 @@ public partial class MainWindow
         IntPtr foreground = NativeMethods.GetForegroundWindow();
         if (foreground == IntPtr.Zero)
             return false;
-        if (_nativeTiles.TryGetValue(destination, out var tile) && foreground == tile.Handle)
-            return true;
         if (foreground == OwnHandle)
         {
             Destination? focused = _focusedWebTile;

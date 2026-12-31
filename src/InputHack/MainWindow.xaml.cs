@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         {
             if (SyncActiveAppWindow())
                 WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
-            SyncTiledLayout(raiseWindows: true);
+            SyncTiledLayout();
         };
         Closing += (_, _) => SaveState();
         Closed += (_, _) =>
@@ -134,8 +134,7 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Tag = destination,
-                ToolTip = (destination.IsLayout ? $"{destination.DisplayName}\n배치창"
-                    : destination.IsWeb
+                ToolTip = (destination.IsWeb
                     ? $"{destination.DisplayName}\n{destination.Url}\n오른쪽 클릭: 목적지 메뉴"
                     : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴") + alertTooltip,
                 Cursor = Cursors.Hand,
@@ -164,17 +163,15 @@ public partial class MainWindow : Window
         _runningDestinations.Clear();
         Destination? viewed = null;
         var openWindows = new Lazy<IReadOnlyList<OpenWindow>>(() => WindowFinder.ListOpenWindows(OwnHandle));
-        var runningItems = _state.Destinations.Where(destination => !destination.IsLayout &&
-            (destination.IsWeb
+        var runningItems = _state.Destinations.Where(destination =>
+            destination.IsWeb
                 ? _webViews.TryGetValue(destination, out WebView2? webView) && GetWebCore(webView) is not null
-                : FindAppWindow(destination, openWindows) is not null)).ToHashSet();
+                : FindAppWindow(destination, openWindows) is not null).ToHashSet();
         foreach (object child in IconStack.Children)
         {
             if (child is Button button && button.Tag is Destination destination)
             {
-                bool running = destination.IsLayout
-                    ? runningItems.Any(item => LayoutContains(destination, item))
-                    : runningItems.Contains(destination);
+                bool running = runningItems.Contains(destination);
                 bool viewing = running && IsViewingDestination(destination);
                 if (viewing)
                     viewed = destination;
@@ -185,7 +182,7 @@ public partial class MainWindow : Window
         }
         UpdateSidebarOrderAndNumbers();
         SetViewedDestination(viewed);
-        RefreshTiledLayout(openWindows);
+        RefreshTiledLayout();
         SaveUsageIfDue(now);
     }
 
@@ -205,18 +202,14 @@ public partial class MainWindow : Window
                 await RememberAppInputAsync(version);
             if (!IsCurrentActivation(destination, version))
                 return;
-            if (_active != destination && IsCompanionWindow(NativeMethods.GetForegroundWindow()))
-                BringDestinationToForeground(OwnHandle);
-            if (destination.IsLayout)
-                await ActivateLayoutAsync(destination, version);
-            else if (destination.IsWeb)
+            if (destination.IsWeb)
                 await ActivateWebAsync(destination);
             else
                 await ActivateAppAsync(destination, version, allowLaunch);
             if (IsCurrentActivation(destination, version))
             {
                 RefreshRunningStates();
-                if (_active == destination && !destination.IsLayout)
+                if (_active == destination)
                     await FocusDestinationInputAsync(destination, version);
             }
         }
@@ -320,8 +313,6 @@ public partial class MainWindow : Window
                 DisposeWebView(destination, webView);
             if (!_closed && _active == destination)
                 ShowPlaceholder($"내장 브라우저를 열지 못했습니다.\n{ex.Message}");
-            else if (!_closed)
-                _failedWebTiles.Add(destination);
             return null;
         }
     }
@@ -343,7 +334,6 @@ public partial class MainWindow : Window
         if (_closed || !_webViews.TryGetValue(destination, out WebView2? current) || current != view)
             return;
         DisposeWebView(destination, view);
-        _failedWebTiles.Add(destination);
         if (_active == destination)
             ShowPlaceholder("브라우저가 종료됐습니다. 아이콘을 눌러 다시 열어 주세요.");
         RefreshRunningStates();
@@ -454,7 +444,7 @@ public partial class MainWindow : Window
             }
 
             // Fit the incoming window before revealing it at its final position.
-            if (!FitAppWindow(handle, GetPhysicalTileBounds(0, destination), restore: true))
+            if (!FitAppWindow(handle, GetPhysicalTileBounds(destination), restore: true))
             {
                 HandleFitFailure();
                 return;
@@ -514,7 +504,7 @@ public partial class MainWindow : Window
         _syncingApp = true;
         try
         {
-            if (FitAppWindow(handle, GetPhysicalTileBounds(0, _active), restore: NativeMethods.IsZoomed(handle)))
+            if (FitAppWindow(handle, GetPhysicalTileBounds(_active), restore: NativeMethods.IsZoomed(handle)))
                 return true;
             HandleFitFailure();
             return false;
@@ -529,13 +519,11 @@ public partial class MainWindow : Window
     {
         if (WindowState == WindowState.Minimized)
         {
-            foreach (var tile in _nativeTiles.Values)
-                HideCompanion(tile.Handle);
             HideParkedApps();
         }
         else
         {
-            SyncTiledLayout(raiseWindows: true);
+            SyncTiledLayout();
             ShowParkedApps();
         }
         IntPtr handle = _activeAppHandle;
@@ -592,11 +580,8 @@ public partial class MainWindow : Window
 
     private void ShowPlaceholder(string text)
     {
-        foreach (var (destination, webView) in _webViews)
-        {
-            if (!_webTiles.ContainsKey(destination))
-                webView.Visibility = Visibility.Collapsed;
-        }
+        foreach (WebView2 webView in _webViews.Values)
+            webView.Visibility = Visibility.Collapsed;
         FramePlaceholder.Text = text;
         FrameMessage.Visibility = Visibility.Visible;
     }
@@ -685,13 +670,6 @@ public partial class MainWindow : Window
                      .Select(pair => pair.Key).ToArray())
             RestoreApp(handle);
         _state.Destinations.Remove(destination);
-        _failedWebTiles.Remove(destination);
-        foreach (Destination layout in _state.Destinations.Where(item => item.IsLayout))
-        {
-            for (int index = 0; index < layout.LayoutItems.Count; index++)
-                if (layout.LayoutItems[index] == destination.Id)
-                    layout.LayoutItems[index] = null;
-        }
         _activity.Remove(destination);
         RemoveAlertSampler(destination);
         SaveState();
@@ -713,7 +691,7 @@ public partial class MainWindow : Window
         Topmost = !Topmost;
         if (SyncActiveAppWindow())
             WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
-        SyncTiledLayout(raiseWindows: true);
+        SyncTiledLayout();
         ReparkParkedApps();
         _state.Topmost = Topmost;
         UpdateTopmostButton();
@@ -732,6 +710,9 @@ public partial class MainWindow : Window
             {
                 string json = File.ReadAllText(StatePath);
                 _state = JsonSerializer.Deserialize<SavedState>(json) ?? new SavedState();
+                // 배치창(분할 레이아웃) 기능은 제거됐다. 옛 저장 파일에 남은 layout 목적지는 걸러낸다.
+                _state.Destinations.RemoveAll(d =>
+                    string.Equals(d.Kind, "layout", StringComparison.OrdinalIgnoreCase));
                 foreach (Destination d in _state.Destinations)
                 {
                     // 옛 저장 파일에는 Kind가 없다. 주소가 없으면 앱 목적지로 본다.
@@ -746,7 +727,6 @@ public partial class MainWindow : Window
                     // 범위 밖 좌표·0 이하 크기 같은 무효한 알림 영역은 지운다(옛 파일은 필드가 없어 null).
                     d.AlertRegion = WatchRegion.Normalize(d.AlertRegion);
                 }
-                MigratePinnedLayout();
                 // 단축키 설정이 없거나 잘못된 옛 파일·값은 기본값(Ctrl + . / Ctrl + ,)으로 되돌린다.
                 _state.NormalizeShortcuts();
             }

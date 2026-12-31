@@ -62,7 +62,7 @@ public partial class MainWindow
     private void PublishDirectKeyTargets()
     {
         _directKeyHook?.Publish(new DirectKeyboardHook.Snapshot(
-            _hotkeyWindow, _activeAppHandle, _nativeTiles.Values.Select(tile => tile.Handle).ToArray(),
+            _hotkeyWindow, _activeAppHandle,
             _runningDestinations.Take(10).ToArray(),
             _runningDestinations.Where(destination => destination.InTabGroup).ToArray(),
             _requestedDestination ?? _active));

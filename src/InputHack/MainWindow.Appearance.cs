@@ -45,7 +45,7 @@ public partial class MainWindow
         fallbackStyle.Triggers.Add(emptySource);
         var fallback = new TextBlock
         {
-            Text = destination.IsLayout ? "▦" : string.IsNullOrEmpty(destination.DisplayName)
+            Text = string.IsNullOrEmpty(destination.DisplayName)
                 ? "?" : System.Globalization.StringInfo.GetNextTextElement(destination.DisplayName),
             Foreground = (Brush)FindResource("AccentBrush"),
             FontWeight = FontWeights.SemiBold,

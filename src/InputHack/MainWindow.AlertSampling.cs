@@ -52,9 +52,6 @@ public partial class MainWindow
         Lazy<IReadOnlyList<OpenWindow>>? openWindows = null;
         foreach (Destination destination in _state.Destinations)
         {
-            if (destination.IsLayout)
-                continue;
-
             WatchRegion? region = destination.AlertRegion;
             if (hostMinimized)
             {
@@ -276,7 +273,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 지금 보이는(레이아웃 칸에 떠 있는) WebView2는 CapturePreviewAsync로 캡처한다.
+    /// 지금 보이는 WebView2는 CapturePreviewAsync로 캡처한다.
     /// 이 API는 WebView2 컨트롤이 숨겨져 있으면 완료 이벤트가 오지 않으므로(WebView2Feedback #579)
     /// 시간 제한을 두어 주기가 멈추지 않게 한다.
     /// </summary>
@@ -339,7 +336,7 @@ public partial class MainWindow
         int stride = width * 4;
         if (width != sampler.RoiWidth || height != sampler.RoiHeight)
         {
-            // 캡처 크기(창 크기·DPI·칸 배치)가 바뀌면 이전 판정을 버리고 새 기준으로 다시 본다.
+            // 캡처 크기(창 크기·DPI)가 바뀌면 이전 판정을 버리고 새 기준으로 다시 본다.
             sampler.Machine.Reset();
             sampler.RoiWidth = width;
             sampler.RoiHeight = height;

@@ -5,15 +5,9 @@ namespace InputHack;
 
 public partial class MainWindow
 {
-    /// <summary>
-    /// 목적지 우클릭 메뉴에 알림 영역(ROI) 항목을 붙인다.
-    /// 배치창(레이아웃) 목적지는 이번 범위에서 제외한다.
-    /// </summary>
+    /// <summary>목적지 우클릭 메뉴에 알림 영역(ROI) 항목을 붙인다.</summary>
     private void AddAlertMenuItems(ContextMenu menu, Destination destination)
     {
-        if (destination.IsLayout)
-            return;
-
         WatchRegion? region = destination.AlertRegion;
 
         var designate = new MenuItem { Header = region is null ? "알림 영역 지정…" : "알림 영역 변경…" };
@@ -59,7 +53,7 @@ public partial class MainWindow
     /// </summary>
     private async Task ChooseAlertRegionAsync(Destination destination)
     {
-        if (_closed || destination.IsLayout || !_state.Destinations.Contains(destination))
+        if (_closed || !_state.Destinations.Contains(destination))
             return;
         if (WindowState == WindowState.Minimized)
             return;
@@ -70,7 +64,7 @@ public partial class MainWindow
             PresentationSource.FromVisual(FrameGrid) is null)
             return;
 
-        Rect bounds = GetPhysicalTileBounds(0, destination);
+        Rect bounds = GetPhysicalTileBounds(destination);
         if (bounds.Width < 2 || bounds.Height < 2)
             return;
 

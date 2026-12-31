@@ -39,8 +39,7 @@ public partial class MainWindow
 
     private async Task RememberAppInputAsync(int version)
     {
-        IntPtr foreground = NativeMethods.GetForegroundWindow();
-        IntPtr handle = IsCompanionWindow(foreground) ? foreground : _activeAppHandle;
+        IntPtr handle = _activeAppHandle;
         if (handle == IntPtr.Zero)
             return;
 
@@ -64,7 +63,7 @@ public partial class MainWindow
             }
         }
 
-        if (!_closed && _activationVersion == version && (_activeAppHandle == handle || IsCompanionWindow(handle)))
+        if (!_closed && _activationVersion == version && _activeAppHandle == handle)
             _lastAppInput[handle] = new AppInput(child, editor);
     }
 
@@ -94,7 +93,7 @@ public partial class MainWindow
             return;
 
         if (NativeMethods.SetForegroundWindow(target) || foreground == IntPtr.Zero ||
-            (foreground != OwnHandle && foreground != _activeAppHandle && !IsCompanionWindow(foreground)))
+            (foreground != OwnHandle && foreground != _activeAppHandle))
             return;
 
         uint thread = NativeMethods.GetWindowThreadProcessId(foreground, out _);
@@ -125,8 +124,7 @@ public partial class MainWindow
 
     private async Task FocusDestinationInputAsync(Destination destination, int version)
     {
-        IntPtr target = destination.IsWeb ? OwnHandle
-            : _nativeTiles.TryGetValue(destination, out var tile) ? tile.Handle : _activeAppHandle;
+        IntPtr target = destination.IsWeb ? OwnHandle : _activeAppHandle;
         if (target == IntPtr.Zero)
             return;
 
@@ -134,8 +132,7 @@ public partial class MainWindow
         for (int attempt = 0; attempt < 3 && NativeMethods.GetForegroundWindow() != target; attempt++)
         {
             await Task.Delay(35);
-            if (!IsCurrentActivation(destination, version) ||
-                (_active != destination && !_nativeTiles.ContainsKey(destination) && !_webTiles.ContainsKey(destination)))
+            if (!IsCurrentActivation(destination, version) || _active != destination)
                 return;
             IntPtr foreground = NativeMethods.GetForegroundWindow();
             if (foreground != OwnHandle && foreground != target && !IsShellHandoff(foreground))
