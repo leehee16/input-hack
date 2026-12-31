@@ -31,5 +31,7 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = $tag.TrimStart('v')
-          $installer = "artifacts/releases/$version/TabWindow-Setup.exe"
-          gh release create $tag $installer --repo $env:GITHUB_REPOSITORY --verify-tag --generate-notes --latest --title "탭윈도우 $version"
+          $releaseDirectory = "artifacts/releases/$version"
+          $assets = Get-ChildItem -LiteralPath $releaseDirectory -File | ForEach-Object { $_.FullName }
+          if ($assets.Count -lt 3) { throw "Expected installer and Velopack update feed assets in $releaseDirectory" }
+          gh release create $tag @assets --repo $env:GITHUB_REPOSITORY --verify-tag --generate-notes --latest --title "탭윈도우 $version"

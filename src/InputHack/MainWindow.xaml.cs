@@ -95,9 +95,12 @@ public partial class MainWindow : Window
             }, DispatcherPriority.Loaded);
         };
         Closing += (_, _) => SaveState();
+        Loaded += async (_, _) => await InitializeUpdatesAsync();
         Closed += (_, _) =>
         {
             _closed = true;
+            _updateLifetime.Cancel();
+            _updateTimer.Stop();
             _alertSamplers.Clear();
             DisposeDestinationShortcuts();
             RemoveDirectKeyHook();

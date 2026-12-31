@@ -12,7 +12,7 @@ internal static class AppEntryPoint
     [STAThread]
     private static void Main()
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
 
         var app = new App();
         app.InitializeComponent();
