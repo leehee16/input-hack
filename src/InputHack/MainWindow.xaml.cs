@@ -292,9 +292,8 @@ public partial class MainWindow : Window
                 }
             };
             browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
-            browser.WebMessageReceived += (_, e) => HandleResponseMessage(destination, e);
             await browser.AddScriptToExecuteOnDocumentCreatedAsync(
-                WebInputMemoryScript + "\n" + ChatGptResponseScript).WaitAsync(initializationTimeout);
+                WebInputMemoryScript).WaitAsync(initializationTimeout);
             if (_closed || !_webViews.ContainsKey(destination))
                 return null;
             webView.Source = new Uri(destination.Url);
