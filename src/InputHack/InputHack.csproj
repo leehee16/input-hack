@@ -8,7 +8,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>InputHack</AssemblyName>
     <RootNamespace>InputHack</RootNamespace>
-    <Version>0.5.2</Version>
+    <Version>0.5.3</Version>
     <Product>탭윈도우</Product>
     <Description>앱과 웹 탭을 한 화면에서 관리하는 Windows 데스크톱 앱</Description>
     <StartupObject>InputHack.AppEntryPoint</StartupObject>

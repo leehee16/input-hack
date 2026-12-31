@@ -1,14 +1,36 @@
-﻿using System.IO;
+using System.IO;
+using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
 
 namespace InputHack;
 
 public partial class MainWindow
 {
+    /// <summary>웹 파비콘 PNG 캐시 폴더. destinations.json을 불리지 않도록 가벼운 파일로 둔다.</summary>
+    private static string FaviconCacheDir => Path.Combine(StateDir, "favicons");
+
+    /// <summary>브라우저가 파비콘을 주지 못했을 때만 쓰는 최후 폴백 클라이언트.</summary>
+    private static readonly HttpClient FaviconHttpClient = CreateFaviconHttpClient();
+
+    /// <summary>이번 실행에서 이미 Google 파비콘 폴백을 시도한 목적지. 같은 사이트에 반복 요청하지 않는다.</summary>
+    private readonly HashSet<Destination> _faviconFallbackTried = new();
+
+    static MainWindow()
+    {
+        // 일부 사이트는 브라우저가 아닌 클라이언트를 막는다. 도구 이름(Pickle 등)은 절대 넣지 않는다.
+        FaviconHttpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+            "User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    }
+
+    private static HttpClient CreateFaviconHttpClient() => new() { Timeout = TimeSpan.FromSeconds(5) };
+
     private ImageSource? GetDestinationIcon(Destination destination)
     {
         if (destination.CustomIconPng is { } data)
@@ -27,22 +49,187 @@ public partial class MainWindow
         if (!destination.IsWeb)
             return WindowFinder.GetExeIcon(destination.ExePath);
 
-        return _webViews.TryGetValue(destination, out var webView)
-            ? GetFavicon(GetWebCore(webView)?.FaviconUri)
-            : null;
+        // 탭을 아직 열지 않았어도 디스크 캐시에서 바로 보여 준다. 없으면 첫 글자 폴백.
+        return LoadCachedFavicon(destination);
     }
 
-    private static ImageSource? GetFavicon(string? uri)
+    private static string FaviconCachePath(Destination destination) =>
+        Path.Combine(FaviconCacheDir, $"{destination.Id:N}.png");
+
+    private static ImageSource? LoadCachedFavicon(Destination destination)
     {
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri? address))
-            return null;
         try
         {
-            return new BitmapImage(address);
+            string path = FaviconCachePath(destination);
+            if (!File.Exists(path))
+                return null;
+            byte[] bytes = File.ReadAllBytes(path);
+            if (bytes.Length == 0)
+                return null;
+            using var stream = new MemoryStream(bytes);
+            return BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         }
-        catch (Exception ex) when (ex is IOException or FormatException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or
+            FileFormatException or NotSupportedException or ArgumentException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// WebView2가 이미 렌더링·캐시해 둔 파비콘을 PNG로 받아(GetFaviconAsync) 96×96 이하로 줄여 캐시하고
+    /// 사이드바 아이콘에 바로 적용한다. SVG 파비콘·로그인·403/Cloudflare 사이트도 브라우저가 가진
+    /// 이미지를 그대로 쓰므로 실패하지 않는다.
+    /// <paramref name="allowFallback"/>가 true(FaviconChanged)일 때만, 받은 PNG가 없으면 목적지마다
+    /// 한 번 Google 파비콘 서비스를 조용히 시도한다.
+    /// </summary>
+    private async Task UpdateFaviconAsync(Destination destination, WebView2 webView, bool allowFallback)
+    {
+        if (_closed || destination.CustomIconPng is not null)
+            return;
+        CoreWebView2? browser = GetWebCore(webView);
+        if (browser is null)
+            return;
+
+        byte[]? png = null;
+        try
+        {
+            using Stream? stream = await browser.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (stream is not null)
+                png = ReadStreamBytes(stream);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or NotImplementedException or
+            NotSupportedException or IOException)
+        {
+            // 오래된 런타임이거나 브라우저가 닫히는 중이면 파비콘 없이 아래 폴백으로 넘어간다.
+        }
+
+        if (_closed || destination.CustomIconPng is not null)
+            return;
+
+        if (png is { Length: > 0 })
+        {
+            ApplyFaviconPng(destination, png);
+            return;
+        }
+
+        if (allowFallback && destination.IsWeb && _faviconFallbackTried.Add(destination))
+            await TryFetchFallbackFaviconAsync(destination);
+    }
+
+    private static byte[] ReadStreamBytes(Stream stream)
+    {
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
+    /// <summary>파비콘 이미지 바이트를 96×96 이하로 맞춰 캐시 파일에 저장하고 사이드바에 적용한다.</summary>
+    private void ApplyFaviconPng(Destination destination, byte[] imageBytes)
+    {
+        if (_closed || !_state.Destinations.Contains(destination))
+            return;
+        try
+        {
+            byte[]? png = NormalizeFaviconPng(imageBytes);
+            if (png is null)
+                return;
+
+            Directory.CreateDirectory(FaviconCacheDir);
+            string path = FaviconCachePath(destination);
+            string pending = $"{path}.{Environment.ProcessId}.tmp";
+            File.WriteAllBytes(pending, png);
+            File.Move(pending, path, overwrite: true);
+
+            if (destination.CustomIconPng is not null || !_iconImages.TryGetValue(destination, out Image? image))
+                return;
+            using var stream = new MemoryStream(png);
+            image.Source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or
+            FileFormatException or NotSupportedException or ArgumentException)
+        {
+            // 캐시 실패가 사이드바 표시를 막지 않게 한다.
+        }
+    }
+
+    /// <summary>받은 이미지를 96×96 이하 PNG로 정리한다. 디코딩할 수 없으면 null.</summary>
+    private static byte[]? NormalizeFaviconPng(byte[] imageBytes)
+    {
+        try
+        {
+            using var input = new MemoryStream(imageBytes);
+            BitmapDecoder decoder = BitmapDecoder.Create(input, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            BitmapFrame frame = decoder.Frames[0];
+            int width = frame.PixelWidth;
+            int height = frame.PixelHeight;
+            if (width <= 0 || height <= 0)
+                return null;
+
+            input.Position = 0;
+            var thumbnail = new BitmapImage();
+            thumbnail.BeginInit();
+            thumbnail.StreamSource = input;
+            thumbnail.CacheOption = BitmapCacheOption.OnLoad;
+            if (width > 96 || height > 96)
+            {
+                if (width >= height)
+                    thumbnail.DecodePixelWidth = 96;
+                else
+                    thumbnail.DecodePixelHeight = 96;
+            }
+            thumbnail.EndInit();
+
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(thumbnail));
+            using var output = new MemoryStream();
+            encoder.Save(output);
+            return output.ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or NotSupportedException or
+            FileFormatException or ArgumentException or InvalidOperationException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>최후 폴백: Google 파비콘 서비스에서 64px PNG를 받아 캐시한다. 실패하면 조용히 첫 글자를 유지한다.</summary>
+    private async Task TryFetchFallbackFaviconAsync(Destination destination)
+    {
+        if (!Uri.TryCreate(destination.Url, UriKind.Absolute, out Uri? address) ||
+            string.IsNullOrWhiteSpace(address.Host))
+            return;
+        try
+        {
+            string requestUrl = $"https://www.google.com/s2/favicons?sz=64&domain={Uri.EscapeDataString(address.Host)}";
+            using HttpResponseMessage response = await FaviconHttpClient.GetAsync(
+                requestUrl, HttpCompletionOption.ResponseHeadersRead);
+            if (!response.IsSuccessStatusCode)
+                return;
+            byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+            if (_closed || bytes.Length == 0 || destination.CustomIconPng is not null)
+                return;
+            ApplyFaviconPng(destination, bytes);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or
+            InvalidOperationException)
+        {
+            // 실패하면 첫 글자 아이콘을 그대로 둔다.
+        }
+    }
+
+    private void DeleteCachedFavicon(Destination destination)
+    {
+        _faviconFallbackTried.Remove(destination);
+        try
+        {
+            string path = FaviconCachePath(destination);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 캐시 정리는 최선껏 한다.
         }
     }
 
@@ -80,16 +267,27 @@ public partial class MainWindow
             option.Click += (_, _) => ChangeFrameScale(destination, percent);
             size.Items.Add(option);
         }
+        var cycle = new MenuItem { Header = destination.InCycle ? "순환에서 빼기" : "순환에 넣기" };
+        cycle.Click += (_, _) => ToggleDestinationInCycle(destination);
         menu.Items.Add(rename);
         menu.Items.Add(resetName);
         menu.Items.Add(new Separator());
         menu.Items.Add(change);
         menu.Items.Add(reset);
         menu.Items.Add(size);
+        menu.Items.Add(cycle);
         menu.Items.Add(new Separator());
         AddWebEventAlertsMenuItem(menu, destination);
         menu.Items.Add(remove);
         return menu;
+    }
+
+    /// <summary>전환 단축키 순환·사이드바 위쪽 목록에 둘지 토글한다. 구분선 아래 항목은 조용히 맨 아래로 간다.</summary>
+    private void ToggleDestinationInCycle(Destination destination)
+    {
+        destination.InCycle = !destination.InCycle;
+        SaveState();
+        RebuildIcons();
     }
 
     private void ChangeDestinationIcon(Destination destination)

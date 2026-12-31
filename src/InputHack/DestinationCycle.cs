@@ -9,8 +9,10 @@ namespace InputHack;
 public static class DestinationCycle
 {
     /// <summary>
-    /// 실행 중인 <paramref name="targets"/> 중 현재 선택된 탭(<paramref name="selected"/>)이 아닌
-    /// 목적지 하나를 고른다.
+    /// 실행 중인 <paramref name="targets"/> 중 순환 대상(<see cref="Destination.InCycle"/> == true)이고
+    /// 현재 선택된 탭(<paramref name="selected"/>)이 아닌 목적지 하나를 고른다.
+    /// 순환에서 뺀(InCycle == false) 탭은 후보에서 제외하므로, 그 탭을 보고 있다가 다음/이전을 눌러도
+    /// 순환 대상 중 가장 오래 안 본/방금 보던 탭으로 이동한다.
     /// <list type="bullet">
     /// <item><paramref name="direction"/> &gt; 0(다음): <paramref name="lastViewed"/>가 가장 작은
     /// (가장 오래 안 본) 탭. 네 탭 [A, B, C, D](최신 → 오래됨)에서 다음을 반복하면 D → C → B → A →
@@ -33,7 +35,7 @@ public static class DestinationCycle
         long pickViewed = 0;
         foreach (Destination candidate in targets)
         {
-            if (ReferenceEquals(candidate, selected))
+            if (ReferenceEquals(candidate, selected) || !candidate.InCycle)
                 continue;
             long viewed = lastViewed is not null && lastViewed.TryGetValue(candidate, out long value)
                 ? value

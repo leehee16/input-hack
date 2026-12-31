@@ -244,4 +244,60 @@ public sealed class SidebarWheelLayoutTests
         Assert.Equal([a], SidebarWheelLayout.Arrange([a], a));
         Assert.Empty(SidebarWheelLayout.Arrange([], null));
     }
+
+    [Fact]
+    public void Order_SeparatesExcludedBelowInRegistrationOrder()
+    {
+        // 실행 중·최근 본 순서와 무관하게 InCycle == false 항목은 맨 아래로, 등록 순서 그대로 나뉜다.
+        Destination recent = D("Recent"), old = D("Old"), excludedNew = D("ExcludedNew"), excludedOld = D("ExcludedOld");
+        excludedNew.InCycle = false;
+        excludedOld.InCycle = false;
+        var running = new HashSet<Destination> { recent, old, excludedNew };
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [recent] = 300,
+            [old] = 100,
+            [excludedNew] = 900,
+        };
+        List<Destination> ordered = SidebarWheelLayout.Order([excludedNew, old, recent, excludedOld], running, lastViewed);
+        Assert.Equal([recent, old, excludedNew, excludedOld], ordered);
+        Assert.Equal(2, SidebarWheelLayout.SeparatorIndex(ordered));
+    }
+
+    [Fact]
+    public void Arrange_CycleAnchorStaysAboveExcludedRows()
+    {
+        // 현재 탭 기준점은 위쪽(InCycle) 목록의 맨 아래에만 둔다. 구분선 아래 항목은 그대로 남는다.
+        Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y");
+        x.InCycle = false;
+        y.InCycle = false;
+        List<Destination> arranged = SidebarWheelLayout.Arrange([a, b, x, y], a);
+        Assert.Equal([b, a, x, y], arranged);
+        Assert.Equal(2, SidebarWheelLayout.SeparatorIndex(arranged));
+    }
+
+    [Fact]
+    public void Arrange_ExcludedAnchorDoesNotTouchTopOrder()
+    {
+        // 구분선 아래 항목을 보고 있어도 위쪽 목록 순서·기준점은 그대로다.
+        Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y");
+        x.InCycle = false;
+        y.InCycle = false;
+        Destination[] order = [a, b, x, y];
+        Assert.Equal([a, b, x, y], SidebarWheelLayout.Arrange(order, x));
+        Assert.Equal([a, b, x, y], SidebarWheelLayout.Arrange(order, y));
+    }
+
+    [Fact]
+    public void SeparatorIndex_OnlyWhenBothGroupsExist()
+    {
+        Destination a = D("A"), b = D("B"), x = D("X");
+        x.InCycle = false;
+        Assert.Equal(-1, SidebarWheelLayout.SeparatorIndex([a, b]));
+        Assert.Equal(2, SidebarWheelLayout.SeparatorIndex([a, b, x]));
+        // 순환 대상이 없이 전부 구분선 아래면 구분선을 두지 않는다.
+        x.InCycle = false;
+        Assert.Equal(-1, SidebarWheelLayout.SeparatorIndex([x]));
+        Assert.Equal(-1, SidebarWheelLayout.SeparatorIndex([]));
+    }
 }

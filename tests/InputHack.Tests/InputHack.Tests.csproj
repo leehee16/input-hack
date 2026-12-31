@@ -17,6 +17,7 @@
     <Compile Include="../../src/InputHack/SidebarWheelLayout.cs" Link="SidebarWheelLayout.cs" />
     <Compile Include="../../src/InputHack/WindowFrameBounds.cs" Link="WindowFrameBounds.cs" />
     <Compile Include="../../src/InputHack/DestinationCycle.cs" Link="DestinationCycle.cs" />
+    <Compile Include="../../src/InputHack/ProcessStartDirectory.cs" Link="ProcessStartDirectory.cs" />
     <Compile Include="../../src/InputHack/WebUnreadBadge.cs" Link="WebUnreadBadge.cs" />
     <Compile Include="../../src/InputHack/ReleaseHistoryParser.cs" Link="ReleaseHistoryParser.cs" />
     <Compile Include="../../src/InputHack/UpdateIndicator.cs" Link="UpdateIndicator.cs" />
