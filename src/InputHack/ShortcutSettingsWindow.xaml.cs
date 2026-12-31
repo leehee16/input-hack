@@ -71,14 +71,11 @@ public partial class ShortcutSettingsWindow : Window
 
         uint modifiers = CurrentModifiers();
         uint virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
-        if (modifiers == 0)
-        {
-            ShowError("Ctrl, Alt, Shift 중 하나를 함께 눌러 주세요.");
-            return;
-        }
         if (!ShortcutSetting.IsValidCombination(modifiers, virtualKey))
         {
-            ShowError("이 키 조합은 단축키로 쓸 수 없습니다.");
+            ShowError(modifiers == 0 && !ShortcutSetting.IsStandaloneFunctionKey(virtualKey)
+                ? "Ctrl, Alt, Shift 중 하나를 함께 눌러 주세요. (F13~F24는 단독으로도 지정할 수 있어요.)"
+                : "이 키 조합은 단축키로 쓸 수 없습니다.");
             return;
         }
 

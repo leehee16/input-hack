@@ -148,7 +148,10 @@ public sealed class ShortcutSetting
     [JsonIgnore]
     public string DisplayText => Format(Modifiers, VirtualKey);
 
-    /// <summary>핫키로 등록할 수 있는 조합인지(지원 수정자 1개 이상, 메인 키가 수정자 키가 아님).</summary>
+    /// <summary>
+    /// 핫키로 등록할 수 있는 조합인지(메인 키가 수정자 키가 아님, 지원 수정자 비트만 사용).
+    /// 일반 키는 지원 수정자 1개 이상이 필요하고, F13~F24는 수정자 없이 단독으로도 쓸 수 있다.
+    /// </summary>
     [JsonIgnore]
     public bool IsValid => IsValidCombination(Modifiers, VirtualKey);
 
@@ -159,10 +162,17 @@ public sealed class ShortcutSetting
     {
         if (virtualKey == 0 || virtualKey > 0xFF || IsModifierKey(virtualKey))
             return false;
-        if ((modifiers & SupportedModifiers) == 0)
+        if ((modifiers & ~SupportedModifiers) != 0)
             return false;
-        return (modifiers & ~SupportedModifiers) == 0;
+        // F13~F24(0x7C~0x87)는 매크로·커스텀 키보드용이라 수정자 없이 단독으로 눌러도 된다.
+        // 조합(Ctrl + F13 등)도 그대로 허용된다.
+        if (IsStandaloneFunctionKey(virtualKey))
+            return true;
+        return (modifiers & SupportedModifiers) != 0;
     }
+
+    /// <summary>수정자 없이 단독으로 지정할 수 있는 키인지(F13~F24, VK 0x7C~0x87).</summary>
+    public static bool IsStandaloneFunctionKey(uint virtualKey) => virtualKey is >= 0x7C and <= 0x87;
 
     /// <summary>수정자 키 자체는 메인 키가 될 수 없다.</summary>
     public static bool IsModifierKey(uint virtualKey) =>

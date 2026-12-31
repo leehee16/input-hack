@@ -53,6 +53,68 @@ public class ShortcutSettingTests
         Assert.False(setting.IsValid);
     }
 
+    [Theory]
+    [InlineData(0u, 0x7Cu, "F13")]                        // F13 단독 허용
+    [InlineData(0u, 0x87u, "F24")]                        // F24 단독 허용
+    [InlineData(ShortcutSetting.ModControl, 0x7Cu, "Ctrl + F13")]
+    [InlineData(ShortcutSetting.ModAlt | ShortcutSetting.ModShift, 0x87u, "Alt + Shift + F24")]
+    public void F13ToF24_StandaloneAndCombined_AreValid(uint modifiers, uint virtualKey, string expected)
+    {
+        var setting = new ShortcutSetting { Modifiers = modifiers, VirtualKey = virtualKey };
+
+        Assert.True(ShortcutSetting.IsStandaloneFunctionKey(virtualKey));
+        Assert.True(setting.IsValid);
+        Assert.Equal(expected, setting.DisplayText);
+        Assert.Equal(modifiers | ShortcutSetting.ModNoRepeat, setting.HotkeyModifiers);
+    }
+
+    [Theory]
+    [InlineData(0u, 0x70u)]   // F1 단독 불허
+    [InlineData(0u, 0x7Bu)]   // F12 단독 불허
+    [InlineData(0u, 0x88u)]   // F24 옆 키(단독 대상 아님)
+    [InlineData(0u, 0x41u)]   // A 단독 불허
+    [InlineData(0x0100u, 0x7Cu)] // F13이어도 지원하지 않는 수정자 비트가 있으면 불허
+    public void Standalone_OnlyAllowedForF13ToF24(uint modifiers, uint virtualKey)
+    {
+        var setting = new ShortcutSetting { Modifiers = modifiers, VirtualKey = virtualKey };
+
+        Assert.False(ShortcutSetting.IsValidCombination(modifiers, virtualKey));
+        Assert.False(setting.IsValid);
+    }
+
+    [Fact]
+    public void Normalize_KeepsStandaloneF13ToF24()
+    {
+        var standalone = new ShortcutSetting { Modifiers = 0, VirtualKey = 0x7C };
+
+        ShortcutSetting kept = ShortcutSetting.Normalize(standalone, ShortcutSetting.DefaultNext);
+
+        Assert.NotSame(standalone, kept);
+        Assert.Equal("F13", kept.DisplayText);
+        Assert.Equal(0u, kept.Modifiers);
+        Assert.Equal(0x7Cu, kept.VirtualKey);
+    }
+
+    [Fact]
+    public void SavedState_RoundTripsStandaloneF13ToF24()
+    {
+        var state = new SavedState
+        {
+            NextShortcut = new ShortcutSetting { Modifiers = 0, VirtualKey = 0x7C },
+            PreviousShortcut = new ShortcutSetting { Modifiers = ShortcutSetting.ModControl, VirtualKey = 0x87 },
+        };
+
+        string json = JsonSerializer.Serialize(state);
+        SavedState? restored = JsonSerializer.Deserialize<SavedState>(json);
+
+        Assert.NotNull(restored);
+        restored!.NormalizeShortcuts();
+        Assert.Equal("F13", restored.NextShortcut.DisplayText);
+        Assert.Equal("Ctrl + F24", restored.PreviousShortcut.DisplayText);
+        Assert.True(restored.NextShortcut.IsValid);
+        Assert.True(restored.PreviousShortcut.IsValid);
+    }
+
     [Fact]
     public void Normalize_FallsBackToDefaultAndReturnsCopy()
     {
