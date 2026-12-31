@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -80,9 +81,18 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => SyncHostWindowState();
         Activated += (_, _) =>
         {
+            // 우클릭 등으로 액자가 활성화될 때 활성 앱 창을 위로 올리는 대신 액자를 앱 창 바로 뒤로 내린다.
+            // 앱 창을 HWND_TOPMOST로 올리면 열린 우클릭 메뉴 팝업을 덮을 수 있고,
+            // 액자가 위로 올라온 순간 액자 영역의 빈 판이 드러나 보인다.
             if (SyncActiveAppWindow())
-                WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
+                WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
             SyncTiledLayout();
+            // Windows가 활성화 처리 뒤에 액자를 밴드 맨 위로 올리는 경우까지 한 박자 뒤에 다시 맞춘다.
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!_closed && _activeAppHandle != IntPtr.Zero)
+                    WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
+            }, DispatcherPriority.Loaded);
         };
         Closing += (_, _) => SaveState();
         Closed += (_, _) =>
@@ -469,9 +479,36 @@ public partial class MainWindow : Window
     {
         if (message == WmHotkey)
             handled = HandleDestinationHotkey(wParam);
+        else if (message == NativeMethods.WM_WINDOWPOSCHANGING)
+            RedirectFrameRaiseBehindActive(lParam);
         else if (message == NativeMethods.WM_WINDOWPOSCHANGED)
             SyncFrameWindowPositions();
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// 액자(OwnHandle)가 자기 topmost 밴드 맨 위로 올라가려 할 때(우클릭·클릭으로 활성화되는 순간 등)
+    /// 그 요청을 활성 앱 창 바로 뒤로 바꿔 끼운다. 액자가 잠깐 위로 올라와 액자 영역의 빈 판이
+    /// 드러나는 깜빡임을 막고, 활성 앱 창의 z-order는 건드리지 않으므로 우클릭 메뉴 팝업을 덮지 않는다.
+    /// </summary>
+    private void RedirectFrameRaiseBehindActive(IntPtr lParam)
+    {
+        IntPtr active = _activeAppHandle;
+        if (_closed || _syncingApp || active == IntPtr.Zero || WindowState == WindowState.Minimized)
+            return;
+        if (!_managedApps.TryGetValue(active, out ManagedApp? app) || !IsSameWindow(active, app) ||
+            !NativeMethods.IsWindow(active) || !NativeMethods.IsWindowVisible(active) ||
+            NativeMethods.IsIconic(active))
+            return;
+        var pos = Marshal.PtrToStructure<NativeMethods.WINDOWPOS>(lParam);
+        if ((pos.flags & NativeMethods.SWP_NOZORDER) != 0 ||
+            !WindowFinder.IsTopOfBandRequest(pos.hwndInsertAfter, WindowFinder.IsTopmost(OwnHandle)) ||
+            WindowFinder.IsTopmost(active) != WindowFinder.IsTopmost(OwnHandle))
+            return;
+        if (pos.hwndInsertAfter == active)
+            return;
+        pos.hwndInsertAfter = active;
+        Marshal.StructureToPtr(pos, lParam, false);
     }
 
     private void SyncFrameWindowPositions()
