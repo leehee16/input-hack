@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -70,18 +70,6 @@ public partial class MainWindow
     private static bool IsAfterRow(Button button, DragEventArgs e) =>
         e.GetPosition(button).Y >= button.ActualHeight / 2;
 
-    private void MoveToTabGroup(Destination source, bool inTabGroup)
-    {
-        var destinations = _state.Destinations;
-        if (!destinations.Remove(source))
-            return;
-        source.InTabGroup = inTabGroup;
-        ResetTabSequence();
-        destinations.Insert(destinations.Count(destination => destination.InTabGroup), source);
-        SaveState();
-        RebuildIcons();
-    }
-
     private bool MoveDestination(Destination source, Destination target, bool after)
     {
         if (!CanReorder(source, target))
@@ -90,26 +78,21 @@ public partial class MainWindow
         var destinations = _state.Destinations;
         int from = destinations.IndexOf(source);
         int targetIndex = destinations.IndexOf(target);
-        if (from < 0 || targetIndex < 0 || from == targetIndex)
+        if (from < 0 || targetIndex < 0)
             return false;
 
         int to = targetIndex + (after ? 1 : 0);
         if (from < to)
             to--;
-        if (from == to && source.InTabGroup == target.InTabGroup)
+        if (from == to)
             return false;
 
         destinations.RemoveAt(from);
-        bool changedGroup = source.InTabGroup != target.InTabGroup;
-        source.InTabGroup = target.InTabGroup;
         destinations.Insert(to, source);
-        if (changedGroup)
-            ResetTabSequence();
         SaveState();
         RebuildIcons();
         return true;
     }
 
-    private bool CanReorder(Destination source, Destination target) =>
-        source.InTabGroup != target.InTabGroup;
+    private static bool CanReorder(Destination source, Destination target) => !ReferenceEquals(source, target);
 }

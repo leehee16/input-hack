@@ -39,8 +39,6 @@ public partial class MainWindow : Window
     private readonly HashSet<IntPtr> _parkedHiddenWithHost = new();
     /// <summary>액자가 비활성화(WM_ENABLE FALSE)되어 같은 스레드의 모달 대화상자가 열려 있는 동안.</summary>
     private bool _modalDialogOpen;
-    /// <summary>모달이지만 반투명 오버레이(알림 영역 지정)라 액자 영역의 앱 화면을 그대로 보여 줘야 하는 동안.</summary>
-    private bool _transparentModalOverlay;
     /// <summary>모달 대화상자 때문에 액자에 표시 중인 앱 창을 액자 바로 뒤로 잠시 내려 두었는지.</summary>
     private bool _appParkedForModal;
 
@@ -54,10 +52,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        AddHandler(Keyboard.GotKeyboardFocusEvent,
-            new KeyboardFocusChangedEventHandler((_, _) => PublishDirectKeyTargets()), handledEventsToo: true);
-        AddHandler(Keyboard.LostKeyboardFocusEvent,
-            new KeyboardFocusChangedEventHandler((_, _) => PublishDirectKeyTargets()), handledEventsToo: true);
         LoadState();
         Left = _state.Left;
         Top = _state.Top;
@@ -71,16 +65,12 @@ public partial class MainWindow : Window
             SyncActiveAppWindow();
             RefreshRunningStates();
             EnforceParkedApps();
-            SampleAlertRegions();
         };
         _pollTimer.Start();
-        SourceInitialized += async (_, _) =>
+        SourceInitialized += (_, _) =>
         {
             HwndSource.FromHwnd(OwnHandle).AddHook(WindowMessage);
             InitializeDestinationShortcuts();
-            if (!await UpdateDirectKeysModeAsync(_state.DirectKeysEnabled) && !_closed)
-                MessageBox.Show(this, "숫자와 Tab 전환을 켜지 못했습니다.", Title,
-                    MessageBoxButton.OK, MessageBoxImage.Information);
         };
         FrameGrid.SizeChanged += (_, _) => SyncFrameWindowPositions();
         DpiChanged += (_, _) =>
@@ -114,11 +104,8 @@ public partial class MainWindow : Window
             _closed = true;
             _updateLifetime.Cancel();
             _updateTimer.Stop();
-            _alertSamplers.Clear();
             DisposeDestinationShortcuts();
-            RemoveDirectKeyHook();
             _pollTimer.Stop();
-            _webAlertTimer?.Stop();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
         };
@@ -135,12 +122,9 @@ public partial class MainWindow : Window
         IconStack.Children.Clear();
         _sidebarRows.Clear();
         _iconImages.Clear();
-        _keyLabels.Clear();
         _activityLabels.Clear();
-        _state.Destinations = _state.Destinations.OrderByDescending(destination => destination.InTabGroup).ToList();
         var destinations = _draggedDestination is not null
             ? previousOrder.Where(_state.Destinations.Contains).Concat(_state.Destinations).Distinct()
-                .OrderByDescending(destination => destination.InTabGroup)
             : _state.Destinations.AsEnumerable();
         foreach (Destination destination in destinations)
         {
@@ -149,12 +133,7 @@ public partial class MainWindow : Window
                 Source = GetDestinationIcon(destination),
             };
 
-            string alertTooltip = destination.UsesWebEventAlerts ? "\n웹 이벤트 알림 · 켜짐"
-                : destination.AlertRegion is { } region
-                ? $"\n알림 영역 지정됨 · {(region.Enabled ? "켜짐" : "꺼짐")} · " +
-                  (region.Mode == AlertMode.Changed ? "바뀔 때 알림" : "정지하면 알림") +
-                  $" · 감도 {AlertSensitivityPresets.Get(region.Sensitivity).Name}"
-                : "";
+            string alertTooltip = destination.UsesWebEventAlerts ? "\n웹 이벤트 알림 · 켜짐" : "";
             var button = new Button
             {
                 Tag = destination,
@@ -163,11 +142,7 @@ public partial class MainWindow : Window
                     : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴") + alertTooltip,
                 Cursor = Cursors.Hand,
             };
-            button.Click += async (_, _) =>
-            {
-                ResetTabSequence();
-                await ActivateAsync(destination);
-            };
+            button.Click += async (_, _) => await ActivateAsync(destination);
             button.ContextMenu = CreateDestinationMenu(destination);
             ApplyDestinationButtonAppearance(button);
             EnableDestinationReordering(button);
@@ -321,7 +296,6 @@ public partial class MainWindow : Window
                 }
             };
             browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
-            TrackWebEditorFocus(destination, webView, browser);
             TrackWebAlerts(destination, webView, browser);
             await browser.AddScriptToExecuteOnDocumentCreatedAsync(
                 WebInputMemoryScript + "\n" + WebReplyObserverScript).WaitAsync(initializationTimeout);
@@ -365,12 +339,11 @@ public partial class MainWindow : Window
     private void DisposeWebView(Destination destination, WebView2 view)
     {
         _webViews.Remove(destination);
-        UpdateWebEditorFocus(destination, false);
         _webAlertSubscriptions.Remove(destination);
         FrameSurface.Children.Remove(view);
         view.Dispose();
-        // 브라우저가 사라지면 그 탭의 알림 감시 상태도 버린다(빨간 점 해제).
-        ResetAlertSampler(destination, clearAttention: true);
+        // 브라우저가 사라지면 그 탭의 웹 이벤트 알림도 끈다(빨간 점 해제).
+        SetDestinationAttention(destination, false);
     }
 
     private void UpdateFavicon(Destination destination, WebView2 webView)
@@ -464,7 +437,7 @@ public partial class MainWindow : Window
             if (switchingWindow)
             {
                 // 숨기거나 클로킹하지 않고 액자 바로 뒤로 내려 둔 채 크기를 맞춘 뒤,
-                // 액자 앞으로 올린다(클로킹된 창은 DWM이 그리지 않아 화면 캡처가 검게 나온다).
+                // 액자 앞으로 올린다.
                 WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
             }
 
@@ -541,7 +514,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 액자가 WM_ENABLE(FALSE)로 비활성화되면 같은 스레드의 모달 대화상자(단축키 설정, 알림 영역 지정,
+    /// 액자가 WM_ENABLE(FALSE)로 비활성화되면 같은 스레드의 모달 대화상자(단축키 설정,
     /// 이름 바꾸기, 메시지 상자 등)가 열린 것이다. 소유자인 액자 바로 위에 끼는 대화상자는 액자에 표시 중인
     /// 앱 창에 덮이므로, 대화상자가 열려 있는 동안 앱 창을 액자 바로 뒤로 내려 대화상자가 맨 앞에 보이게 한다.
     /// 대화상자가 닫혀 액자가 다시 활성화되면 앱 창을 액자 앞으로 되돌린다.
@@ -563,14 +536,8 @@ public partial class MainWindow : Window
         }
 
         _modalDialogOpen = true;
-        // 알림 영역 지정 오버레이는 반투명이라 뒤의 앱 화면이 그대로 보여야 한다(오버레이 자체가 Topmost로 맨 위에 뜬다).
         if (_closed || !TryGetDisplayedActiveApp(out IntPtr active))
             return;
-        if (_transparentModalOverlay)
-        {
-            WindowFinder.KeepActiveAppInFront(active, OwnHandle);
-            return;
-        }
         if (WindowFinder.ParkBehind(active, OwnHandle, Topmost))
             _appParkedForModal = true;
     }
@@ -583,7 +550,7 @@ public partial class MainWindow : Window
     private void RedirectFrameRaiseBehindActive(IntPtr lParam)
     {
         IntPtr active = _activeAppHandle;
-        if (_closed || (IsModalOpen && !_transparentModalOverlay) || _syncingApp ||
+        if (_closed || IsModalOpen || _syncingApp ||
             active == IntPtr.Zero || WindowState == WindowState.Minimized)
             return;
         if (!_managedApps.TryGetValue(active, out ManagedApp? app) || !IsSameWindow(active, app) ||
@@ -730,7 +697,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 지금 보고 있던 앱 창을 숨기지 않고 액자 바로 뒤로 내려 가린다.
-    /// 숨기지 않으므로 창이 계속 그려져 화면 캡처(지정 영역 감시)가 살아 있다.
+    /// 숨기지 않으므로 창이 계속 그려진다.
     /// </summary>
     private bool ParkActiveApp()
     {
@@ -798,7 +765,6 @@ public partial class MainWindow : Window
             RestoreApp(handle);
         _state.Destinations.Remove(destination);
         _activity.Remove(destination);
-        RemoveAlertSampler(destination);
         SaveState();
         RebuildIcons();
     }
@@ -851,8 +817,6 @@ public partial class MainWindow : Window
                         string.Equals(d.Name, Path.GetFileNameWithoutExtension(d.ExePath),
                             StringComparison.OrdinalIgnoreCase))
                         d.Name = d.WindowTitle;
-                    // 범위 밖 좌표·0 이하 크기 같은 무효한 알림 영역은 지운다(옛 파일은 필드가 없어 null).
-                    d.AlertRegion = WatchRegion.Normalize(d.AlertRegion);
                 }
                 // 단축키 설정이 없거나 잘못된 옛 파일·값은 기본값(Ctrl + . / Ctrl + ,)으로 되돌린다.
                 _state.NormalizeShortcuts();

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -9,6 +10,32 @@ namespace InputHack;
 public partial class MainWindow
 {
     private readonly Dictionary<Destination, WebAlertSubscription> _webAlertSubscriptions = new();
+
+    /// <summary>
+    /// 웹 목적지 우클릭 메뉴에 이벤트 기반 알림(제목·DOM 이벤트·사이트 알림) 토글을 붙인다.
+    /// 화면 캡처 없이 동작한다.
+    /// </summary>
+    private void AddWebEventAlertsMenuItem(ContextMenu menu, Destination destination)
+    {
+        if (!destination.IsWeb)
+            return;
+        var events = new MenuItem
+        {
+            Header = "웹 이벤트 알림",
+            IsCheckable = true,
+            IsChecked = destination.UsesWebEventAlerts,
+            ToolTip = "제목의 읽지 않은 개수, 사이트 알림, ChatGPT 답변 완료 감지",
+        };
+        events.Click += (_, _) =>
+        {
+            destination.WebEventAlerts = events.IsChecked;
+            SetDestinationAttention(destination, false);
+            ConfigureWebReplyObserver(destination);
+            SaveState();
+            RebuildIcons();
+        };
+        menu.Items.Add(events);
+    }
 
     private sealed class WebAlertSubscription(WebView2 view, CoreWebView2 browser)
     {

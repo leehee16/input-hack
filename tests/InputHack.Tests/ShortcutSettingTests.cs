@@ -130,26 +130,24 @@ public class ShortcutSettingTests
     }
 
     [Fact]
-    public void SavedState_OldJson_GetsDefaultShortcutsAndDirectKeysOff()
+    public void SavedState_OldJson_GetsDefaultShortcuts()
     {
-        const string oldJson = """{ "Destinations": [], "Topmost": true }""";
+        const string oldJson = """{ "Destinations": [], "Topmost": true, "DirectKeysEnabled": true }""";
 
         SavedState? state = JsonSerializer.Deserialize<SavedState>(oldJson);
 
         Assert.NotNull(state);
         Assert.Equal("Ctrl + .", state!.NextShortcut.DisplayText);
         Assert.Equal("Ctrl + ,", state.PreviousShortcut.DisplayText);
-        Assert.False(state.DirectKeysEnabled);
     }
 
     [Fact]
-    public void SavedState_RoundTripsCustomShortcutsAndDirectKeys()
+    public void SavedState_RoundTripsCustomShortcuts()
     {
         var state = new SavedState
         {
             NextShortcut = new ShortcutSetting { Modifiers = ShortcutSetting.ModAlt, VirtualKey = 0xC0 },
             PreviousShortcut = new ShortcutSetting { Modifiers = ShortcutSetting.ModAlt, VirtualKey = 0xDE },
-            DirectKeysEnabled = true,
         };
 
         string json = JsonSerializer.Serialize(state);
@@ -160,7 +158,33 @@ public class ShortcutSettingTests
         Assert.Equal("Alt + '", restored.PreviousShortcut.DisplayText);
         Assert.Equal(ShortcutSetting.ModAlt, restored.NextShortcut.Modifiers);
         Assert.Equal(0xC0u, restored.NextShortcut.VirtualKey);
-        Assert.True(restored.DirectKeysEnabled);
+    }
+
+    [Fact]
+    public void SavedState_OldRemovedFields_AreIgnoredWithoutError()
+    {
+        // 예전 저장 파일의 InTabGroup·AlertRegion(제외 그룹·캡처 알림)·DirectKeysEnabled 필드가 남아 있어도 오류 없이 읽는다.
+        const string oldJson = """
+        {
+          "Destinations": [
+            {
+              "Name": "Google", "Kind": "web", "Url": "https://google.com",
+              "InTabGroup": false, "DirectKeysEnabled": true,
+              "AlertRegion": { "X": 0.1, "Y": 0.2, "W": 0.3, "H": 0.4, "Enabled": true, "Mode": "Settled", "Sensitivity": "High" }
+            }
+          ],
+          "DirectKeysEnabled": true
+        }
+        """;
+
+        SavedState? state = JsonSerializer.Deserialize<SavedState>(oldJson);
+
+        Assert.NotNull(state);
+        Assert.Single(state!.Destinations);
+        Destination destination = state.Destinations[0];
+        Assert.Equal("Google", destination.Name);
+        Assert.True(destination.IsWeb);
+        Assert.False(destination.UsesWebEventAlerts);
     }
 
     [Fact]

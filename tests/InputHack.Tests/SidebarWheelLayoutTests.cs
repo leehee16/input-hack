@@ -5,11 +5,7 @@ namespace InputHack.Tests;
 
 public sealed class SidebarWheelLayoutTests
 {
-    private static Destination D(string name, bool inTabGroup = true) => new()
-    {
-        Name = name,
-        InTabGroup = inTabGroup,
-    };
+    private static Destination D(string name) => new() { Name = name };
 
     [Fact]
     public void LookForDistance_ScaleAndOpacity()
@@ -103,46 +99,24 @@ public sealed class SidebarWheelLayoutTests
     }
 
     [Fact]
-    public void ResolveFocusIndex_UsesVisibleActiveRowInEitherGroup()
+    public void ResolveFocusIndex_UsesActiveRow()
     {
-        Destination a = D("A"), b = D("B"), x = D("X", inTabGroup: false);
-        Assert.Equal(0, SidebarWheelLayout.ResolveFocusIndex([a, b, x], a));
-        Assert.Equal(2, SidebarWheelLayout.ResolveFocusIndex([a, b, x], x));
+        Destination a = D("A"), b = D("B"), c = D("C");
+        Assert.Equal(0, SidebarWheelLayout.ResolveFocusIndex([a, b, c], a));
+        Assert.Equal(2, SidebarWheelLayout.ResolveFocusIndex([a, b, c], c));
     }
 
     [Fact]
-    public void ResolveFocusIndex_FirstLoadUsesLastTabThenLastVisibleRow()
+    public void ResolveFocusIndex_FirstLoadUsesLastRow()
     {
         Destination a = D("A"), b = D("B");
-        Destination x = D("X", inTabGroup: false), y = D("Y", inTabGroup: false);
-        Assert.Equal(1, SidebarWheelLayout.ResolveFocusIndex([a, b, x, y], null));
-        Assert.Equal(1, SidebarWheelLayout.ResolveFocusIndex([x, y], null));
+        Assert.Equal(1, SidebarWheelLayout.ResolveFocusIndex([a, b], null));
+        Assert.Equal(1, SidebarWheelLayout.ResolveFocusIndex([a, b], D("Unknown")));
         Assert.Equal(-1, SidebarWheelLayout.ResolveFocusIndex([], null));
-        Assert.Equal(1, SidebarWheelLayout.ResolveFocusIndex([a, b], x));
     }
 
     [Fact]
-    public void Arrange_FirstLoadRetainsBaseOrderInBothGroups()
-    {
-        Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y");
-        Assert.Equal([a, b, x, y], SidebarWheelLayout.Arrange([a, b], [x, y], null, null, new HashSet<Destination> { a }));
-    }
-
-    [Fact]
-    public void Arrange_SelectingExcludedRowsKeepsTabGroupStable()
-    {
-        Destination a = D("A"), b = D("B"), c = D("C"), x = D("X"), y = D("Y"), z = D("Z");
-        Destination[] tabBase = [a, b, c];
-        Destination[] excludedBase = [x, y, z];
-
-        Assert.Equal([b, c, a, x, y, z], SidebarWheelLayout.Arrange(tabBase, excludedBase, a, null));
-        Assert.Equal([b, c, a, y, z, x], SidebarWheelLayout.Arrange(tabBase, excludedBase, a, x));
-        Assert.Equal([b, c, a, x, z, y], SidebarWheelLayout.Arrange(tabBase, excludedBase, a, y));
-        Assert.Equal([a, c, b, x, z, y], SidebarWheelLayout.Arrange(tabBase, excludedBase, b, y));
-    }
-
-    [Fact]
-    public void OrderGroup_PutsRecentlyViewedAtTopAndOlderBelow()
+    public void Order_PutsRecentlyViewedAtTopAndOlderBelow()
     {
         Destination pickle = D("피클"), claude = D("클로드"), notion = D("노션"), chatGpt = D("챗지피티");
         var running = new HashSet<Destination> { pickle, claude, notion, chatGpt };
@@ -153,13 +127,13 @@ public sealed class SidebarWheelLayoutTests
             [claude] = 200,  // 5분 전
             [notion] = 100,  // 30분 전
         };
-        List<Destination> ordered = SidebarWheelLayout.OrderGroup(
-            [notion, pickle, chatGpt, claude], inTabGroup: true, running, lastViewed);
+        List<Destination> ordered = SidebarWheelLayout.Order(
+            [notion, pickle, chatGpt, claude], running, lastViewed);
         Assert.Equal([chatGpt, pickle, claude, notion], ordered);
     }
 
     [Fact]
-    public void OrderGroup_PlacesRunningBeforeStoppedAndUnviewedLast()
+    public void Order_PlacesRunningBeforeStoppedAndUnviewedLast()
     {
         Destination runningRecent = D("RunningRecent"), runningOld = D("RunningOld");
         Destination stoppedRecent = D("StoppedRecent"), neverViewed = D("NeverViewed");
@@ -170,18 +144,18 @@ public sealed class SidebarWheelLayoutTests
             [runningRecent] = 300,
             [runningOld] = 100,
         };
-        List<Destination> ordered = SidebarWheelLayout.OrderGroup(
-            [stoppedRecent, neverViewed, runningOld, runningRecent], true, running, lastViewed);
+        List<Destination> ordered = SidebarWheelLayout.Order(
+            [stoppedRecent, neverViewed, runningOld, runningRecent], running, lastViewed);
         Assert.Equal([runningRecent, runningOld, neverViewed, stoppedRecent], ordered);
     }
 
     [Fact]
-    public void OrderGroup_FiltersByGroupWithSameRule()
+    public void Order_WithoutRunningInfo_KeepsLastViewedDescending()
     {
-        Destination tab = D("Tab"), excluded = D("Excluded", inTabGroup: false);
-        var lastViewed = new Dictionary<Destination, long> { [tab] = 100, [excluded] = 200 };
-        Assert.Equal([excluded], SidebarWheelLayout.OrderGroup([tab, excluded], false, null, lastViewed));
-        Assert.Equal([tab], SidebarWheelLayout.OrderGroup([tab, excluded], true, null, lastViewed));
+        Destination a = D("A"), b = D("B"), c = D("C");
+        var lastViewed = new Dictionary<Destination, long> { [a] = 100, [b] = 300, [c] = 200 };
+        Assert.Equal([b, c, a], SidebarWheelLayout.Order([a, b, c], null, lastViewed));
+        Assert.Equal([a, b, c], SidebarWheelLayout.Order([a, b, c], null, null));
     }
 
     [Fact]
@@ -199,55 +173,46 @@ public sealed class SidebarWheelLayoutTests
             [notion] = 200,
             [gemini] = 100,
         };
-        List<Destination> baseOrder = SidebarWheelLayout.OrderGroup(
-            [notion, gemini, chatGpt, pickle, claude], true, running, lastViewed);
+        List<Destination> baseOrder = SidebarWheelLayout.Order(
+            [notion, gemini, chatGpt, pickle, claude], running, lastViewed);
         List<Destination> arranged = SidebarWheelLayout.Arrange(
-            baseOrder, [], chatGpt, null, new HashSet<Destination> { gemini });
+            baseOrder, chatGpt, new HashSet<Destination> { gemini });
         Assert.Equal([pickle, claude, notion, gemini, chatGpt], arranged);
     }
 
     [Fact]
-    public void Arrange_WithExcludedGroupSelected_KeepsTabGroupRecentOrder()
+    public void Arrange_WithoutAnchorKeepsBaseOrder()
     {
-        Destination recent = D("Recent"), older = D("Older"), anchor = D("TabAnchor");
-        Destination google = D("Google", inTabGroup: false), other = D("Other", inTabGroup: false);
-        var lastViewed = new Dictionary<Destination, long> { [anchor] = 300, [recent] = 250, [older] = 100 };
-        List<Destination> tabBase = SidebarWheelLayout.OrderGroup([older, anchor, recent], true,
-            new HashSet<Destination> { anchor, recent, older }, lastViewed);
-        List<Destination> arranged = SidebarWheelLayout.Arrange(
-            tabBase, [google, other], anchor, google, new HashSet<Destination> { google });
-        Assert.Equal([recent, older, anchor, other, google], arranged);
+        Destination a = D("A"), b = D("B"), c = D("C");
+        Assert.Equal([a, b, c], SidebarWheelLayout.Arrange([a, b, c], null, new HashSet<Destination> { a }));
     }
 
     [Fact]
-    public void Arrange_RecentOrStoppedRowDoesNotTakeLastSlotFromActiveRow()
+    public void Arrange_MissingAnchorKeepsBaseOrder()
     {
-        Destination old = D("Old"), active = D("Active"), recent = D("Recent"), stopped = D("Stopped");
-        Assert.Equal([old, recent, stopped, active],
-            SidebarWheelLayout.Arrange([old, active, recent, stopped], [], active, null));
+        Destination a = D("A"), b = D("B"), removed = D("Removed");
+        Assert.Equal([a, b], SidebarWheelLayout.Arrange([a, b], removed, new HashSet<Destination> { a }));
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void Arrange_AnchorMovesToGroupEndAndOtherRowsKeepTheirRelativeOrder(int anchorIndex)
+    public void Arrange_AnchorMovesToEndAndOtherRowsKeepTheirRelativeOrder(int anchorIndex)
     {
-        Destination[] tabBase = [D("A"), D("B"), D("C")];
-        Destination[] excludedBase = [D("X"), D("Y"), D("Z")];
-        Destination anchor = tabBase[anchorIndex];
-        List<Destination> result = SidebarWheelLayout.Arrange(tabBase, excludedBase, anchor, null);
-        Assert.Equal(tabBase.Where(item => item != anchor).Append(anchor).Concat(excludedBase), result);
+        Destination[] baseOrder = [D("A"), D("B"), D("C")];
+        Destination anchor = baseOrder[anchorIndex];
+        List<Destination> result = SidebarWheelLayout.Arrange(baseOrder, anchor);
+        Assert.Equal(baseOrder.Where(item => item != anchor).Append(anchor), result);
     }
 
     [Fact]
-    public void Arrange_StacksAttentionDirectlyAboveTheGroupAnchor()
+    public void Arrange_StacksAttentionDirectlyAboveAnchor()
     {
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
-        Destination x = D("X"), y = D("Y");
-        var attention = new HashSet<Destination> { c, d, x };
-        Assert.Equal([a, e, d, c, b, x, y],
-            SidebarWheelLayout.Arrange([a, b, c, d, e], [x, y], b, null, attention));
+        var attention = new HashSet<Destination> { c, d };
+        Assert.Equal([a, e, d, c, b],
+            SidebarWheelLayout.Arrange([a, b, c, d, e], b, attention));
     }
 
     [Fact]
@@ -255,44 +220,21 @@ public sealed class SidebarWheelLayoutTests
     {
         Destination a = D("A"), b = D("B"), c = D("C");
         Assert.Equal([c, b, a],
-            SidebarWheelLayout.Arrange([a, b, c], [], a, null, new HashSet<Destination> { a, b, c }));
-    }
-
-    [Fact]
-    public void Arrange_MissingOrMovedAnchorDoesNotChangeEitherGroup()
-    {
-        Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y"), removed = D("Removed");
-        Assert.Equal([a, b, x, y],
-            SidebarWheelLayout.Arrange([a, b], [x, y], x, removed, new HashSet<Destination> { a, x }));
+            SidebarWheelLayout.Arrange([a, b, c], a, new HashSet<Destination> { a, b, c }));
     }
 
     [Fact]
     public void Arrange_KeepsSeparateDestinationsWithMatchingNames()
     {
         Destination a = D("Same"), b = D("Same"), c = D("Same");
-        Assert.Equal([b, c, a], SidebarWheelLayout.Arrange([a, b, c], [], a, null));
+        Assert.Equal([b, c, a], SidebarWheelLayout.Arrange([a, b, c], a));
     }
 
     [Fact]
-    public void Arrange_SupportsSingleRowAndEmptyGroups()
+    public void Arrange_SupportsSingleRowAndEmptyList()
     {
         Destination a = D("A");
-        Assert.Equal([a], SidebarWheelLayout.Arrange([], [a], null, a));
-        Assert.Empty(SidebarWheelLayout.Arrange([], [], null, null));
-    }
-
-    [Fact]
-    public void ExcludedGroup_CollapseLeavesTabRowsVisibleAndExpandsOnExcludedSelection()
-    {
-        Destination a = D("A"), x = D("X", inTabGroup: false);
-        bool collapsed = SidebarWheelLayout.ResolveExcludedCollapsed(true, a);
-        Assert.True(collapsed);
-        Assert.True(SidebarWheelLayout.IsVisible(a, collapsed));
-        Assert.False(SidebarWheelLayout.IsVisible(x, collapsed));
-
-        collapsed = SidebarWheelLayout.ResolveExcludedCollapsed(collapsed, x);
-        Assert.False(collapsed);
-        Assert.True(SidebarWheelLayout.IsVisible(x, collapsed));
-        Assert.False(SidebarWheelLayout.ResolveExcludedCollapsed(collapsed, a));
+        Assert.Equal([a], SidebarWheelLayout.Arrange([a], a));
+        Assert.Empty(SidebarWheelLayout.Arrange([], null));
     }
 }

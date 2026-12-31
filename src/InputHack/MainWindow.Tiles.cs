@@ -42,10 +42,9 @@ public partial class MainWindow
         element.Height = bounds.Height;
     }
 
-    /// <summary>단일 탭 호스팅: 활성 목적지 표시와 강제 키 대상 스냅샷을 갱신한다.</summary>
+    /// <summary>단일 탭 호스팅: 활성 목적지 표시를 갱신한다.</summary>
     private void RefreshTiledLayout()
     {
-        PublishDirectKeyTargets();
         SyncTiledLayout();
     }
 
@@ -155,12 +154,7 @@ public partial class MainWindow
         if (_closed || _syncingApp || _syncingTiles || WindowState == WindowState.Minimized)
             return;
         if (IsModalOpen)
-        {
-            // 반투명 오버레이 밑에서는 현재 앱 창을 유지하고, 다른 앱 창의 순서나 포커스는 건드리지 않는다.
-            if (_transparentModalOverlay && TryGetDisplayedActiveApp(out IntPtr displayed))
-                WindowFinder.KeepActiveAppInFront(displayed, OwnHandle);
             return;
-        }
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
             if (handle == _activeAppHandle || !IsSameWindow(handle, app))

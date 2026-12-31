@@ -12,14 +12,12 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
   <ItemGroup>
-    <!-- WPF 프로젝트를 참조하지 않고 순수 판정기 소스만 링크해 테스트한다. -->
-    <Compile Include="../../src/InputHack/AlertStateMachine.cs" Link="AlertStateMachine.cs" />
-    <Compile Include="../../src/InputHack/PixelChangeComparer.cs" Link="PixelChangeComparer.cs" />
+    <!-- WPF 프로젝트를 참조하지 않고 순수 계산 소스만 링크해 테스트한다. -->
     <Compile Include="../../src/InputHack/Destination.cs" Link="Destination.cs" />
-    <Compile Include="../../src/InputHack/WatchRoiMapper.cs" Link="WatchRoiMapper.cs" />
     <Compile Include="../../src/InputHack/SidebarWheelLayout.cs" Link="SidebarWheelLayout.cs" />
     <Compile Include="../../src/InputHack/DestinationCycle.cs" Link="DestinationCycle.cs" />
     <Compile Include="../../src/InputHack/WebUnreadBadge.cs" Link="WebUnreadBadge.cs" />
     <Compile Include="../../src/InputHack/ReleaseHistoryParser.cs" Link="ReleaseHistoryParser.cs" />
+    <Compile Include="../../src/InputHack/UpdateIndicator.cs" Link="UpdateIndicator.cs" />
   </ItemGroup>
 </Project>

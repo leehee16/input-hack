@@ -123,8 +123,13 @@
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,0,1">
             <DockPanel Margin="0,0,6,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="DirectKeysButton" Style="{StaticResource ChromeButtonStyle}"
-                            Click="ShortcutSettings_Click" Margin="0,0,4,0"/>
+                    <Button x:Name="UpdateButton" Style="{StaticResource ChromeButtonStyle}"
+                            Click="UpdateIndicator_Click" Margin="0,0,4,0"
+                            Background="{StaticResource AccentSurfaceBrush}" Foreground="{StaticResource AccentBrush}"
+                            Visibility="Collapsed" FocusVisualStyle="{x:Null}"/>
+                    <Button x:Name="ShortcutSettingsButton" Style="{StaticResource ChromeButtonStyle}"
+                            Content="단축키 설정" Click="ShortcutSettings_Click" Margin="0,0,4,0"
+                            ToolTip="단축키 설정 열기"/>
                     <Button x:Name="TopmostButton" Style="{StaticResource ChromeButtonStyle}" Click="Topmost_Click"/>
                     <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="4,0,0,0"
                             Style="{StaticResource ChromeButtonStyle}" Click="Close_Click"
@@ -157,25 +162,6 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Border x:Name="UpdateBanner" DockPanel.Dock="Bottom" Margin="0,7,0,0"
-                        Padding="8" Background="#252525" BorderBrush="#454545"
-                        BorderThickness="1" CornerRadius="7" Visibility="Collapsed">
-                    <StackPanel>
-                        <TextBlock x:Name="UpdateMessage" Text="업데이트가 있습니다"
-                                   TextWrapping="Wrap" Foreground="#F1F1F1" Margin="0,0,0,6"/>
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="UpdateActionButton" Content="다운로드 및 다시 시작"
-                                    Style="{StaticResource ChromeButtonStyle}"
-                                    Background="{StaticResource AccentSurfaceBrush}"
-                                    Click="UpdateAction_Click" Margin="0,0,6,4"/>
-                            <Button x:Name="ReleaseHistoryButton" Content="버전 기록"
-                                    Style="{StaticResource ChromeButtonStyle}" Padding="6,5"
-                                    Foreground="{StaticResource AccentBrush}"
-                                    Click="ReleaseHistory_Click" ToolTip="버전별 변경 내용 보기"
-                                    Margin="0,0,0,4"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
                 <Button DockPanel.Dock="Bottom" Content="＋ 등록" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
                         Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
