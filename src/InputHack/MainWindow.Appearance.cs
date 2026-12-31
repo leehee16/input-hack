@@ -16,13 +16,6 @@ public partial class MainWindow
         DependencyProperty.RegisterAttached("DestinationAttention", typeof(bool), typeof(MainWindow),
             new PropertyMetadata(false));
 
-    /// <summary>Tab 전환 그룹 목적지 버튼 왼쪽에 2px 세로 바를 보일지. 템플릿 트리거가 쓴다.</summary>
-    public static readonly DependencyProperty TabGroupBarProperty = DependencyProperty.RegisterAttached(
-        "TabGroupBar", typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
-
-    public static bool GetTabGroupBar(DependencyObject element) => (bool)element.GetValue(TabGroupBarProperty);
-    public static void SetTabGroupBar(DependencyObject element, bool value) => element.SetValue(TabGroupBarProperty, value);
-
     private readonly Dictionary<Destination, TextBlock> _keyLabels = new();
     private readonly Dictionary<Destination, TextBlock> _activityLabels = new();
 
@@ -31,8 +24,15 @@ public partial class MainWindow
         if (button.Tag is not Destination destination || !_iconImages.TryGetValue(destination, out Image? image))
             return;
         button.Style = (Style)FindResource("DestinationButtonStyle");
-        SetTabGroupBar(button, destination.InTabGroup);
         AutomationProperties.SetName(button, destination.DisplayName);
+
+        // 버튼을 만드는 순간부터 거리 기준 기본 배율·불투명도를 붙여, 첫 프레임에 스케일 1.0인
+        // 평평한 리스트가 번쩍이지 않게 한다. 정확한 거리 값은 같은 동기 패스에서 뒤이어
+        // ApplyWheelLayout이 다시 계산해 확정한다.
+        SidebarWheelLayout.WheelLook initialLook = SidebarWheelLayout.LookForDistance(
+            ReferenceEquals(destination, _active) ? 0 : 1);
+        button.LayoutTransform = new ScaleTransform(initialLook.Scale, initialLook.Scale);
+        button.Opacity = initialLook.Opacity;
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
@@ -146,7 +146,7 @@ public partial class MainWindow
             UpdateDestinationItemStatus(button);
         }
 
-        // BringIntoView 대신 현재 탭을 스크롤 뷰포트 세로 중앙에 맞추고,
+        // BringIntoView 대신 현재 탭을 스크롤 뷰포트 세로 기준점(아래쪽 72%)에 맞추고,
         // 중심에서의 거리에 따라 목록을 단계적으로 축소한다.
         ArrangeSidebarChildren();
         SyncRunningLabelsToDisplay();

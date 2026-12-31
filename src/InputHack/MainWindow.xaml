@@ -62,42 +62,35 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <!-- Tab 전환 그룹 왼쪽 2px 세로 바. 줄 사이가 벌어져도 이어져 보이도록 버튼 칸 전체 높이를 채운다. -->
-                            <Border x:Name="TabGroupBar" Width="2" HorizontalAlignment="Left"
-                                    Background="{StaticResource AccentBrush}" Visibility="Collapsed"
-                                    IsHitTestVisible="False"/>
-                            <Border x:Name="Surface" Background="Transparent" CornerRadius="7"
-                                    Margin="4,0,0,4"
-                                    BorderBrush="Transparent" BorderThickness="1">
-                                <Grid>
-                                    <Border x:Name="Marker" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            Background="{StaticResource AccentBrush}" Width="3" Height="22"
-                                            CornerRadius="2" Visibility="Collapsed"/>
-                                    <ContentPresenter Margin="9,7,8,7"
-                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                      VerticalAlignment="Center"/>
-                                    <Border x:Name="DropMarker" Height="2" Margin="5,0" CornerRadius="1"
-                                            Background="{StaticResource AccentBrush}" Visibility="Collapsed"
-                                            IsHitTestVisible="False"/>
-                                </Grid>
-                            </Border>
-                        </Grid>
+                        <Border x:Name="Surface" Background="Transparent" CornerRadius="7"
+                                Margin="4,0,4,4"
+                                BorderBrush="Transparent" BorderThickness="1">
+                            <Grid>
+                                <ContentPresenter Margin="9,7,8,7"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                                <Border x:Name="DropMarker" Height="2" Margin="5,0" CornerRadius="1"
+                                        Background="{StaticResource AccentBrush}" Visibility="Collapsed"
+                                        IsHitTestVisible="False"/>
+                            </Grid>
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="#292929"/>
                             </Trigger>
+                            <!-- 현재 탭은 배경 톤(AccentSurfaceBrush)과 100% 스케일만으로 구분한다.
+                                 왼쪽 세로 선·외곽 핸들·테두리 같은 장식은 두지 않는다. -->
                             <Trigger Property="Selector.IsSelected" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#686868"/>
-                                <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
+                            <!-- 키보드로 옮길 때만 초점 테두리를 보인다. 선택된 탭에는 덧그리지 않는다. -->
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsKeyboardFocused" Value="True"/>
+                                    <Condition Property="Selector.IsSelected" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                            </Trigger>
-                            <Trigger Property="local:MainWindow.TabGroupBar" Value="True">
-                                <Setter TargetName="TabGroupBar" Property="Visibility" Value="Visible"/>
-                            </Trigger>
+                            </MultiTrigger>
                             <Trigger Property="local:MainWindow.DropEdge" Value="Top">
                                 <Setter TargetName="DropMarker" Property="VerticalAlignment" Value="Top"/>
                                 <Setter TargetName="DropMarker" Property="Visibility" Value="Visible"/>
