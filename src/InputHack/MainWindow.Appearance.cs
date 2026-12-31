@@ -12,18 +12,24 @@ public partial class MainWindow
     private static readonly DependencyProperty DestinationRunningProperty =
         DependencyProperty.RegisterAttached("DestinationRunning", typeof(bool), typeof(MainWindow),
             new PropertyMetadata(false));
+    private static readonly DependencyProperty DestinationAttentionProperty =
+        DependencyProperty.RegisterAttached("DestinationAttention", typeof(bool), typeof(MainWindow),
+            new PropertyMetadata(false));
+    private readonly Dictionary<Destination, TextBlock> _keyLabels = new();
+    private readonly Dictionary<Destination, TextBlock> _activityLabels = new();
 
     private void ApplyDestinationButtonAppearance(Button button)
     {
         if (button.Tag is not Destination destination || !_iconImages.TryGetValue(destination, out Image? image))
             return;
         button.Style = (Style)FindResource("DestinationButtonStyle");
-        AutomationProperties.SetName(button, destination.Name);
+        AutomationProperties.SetName(button, destination.DisplayName);
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(13) });
 
         image.Width = 24;
         image.Height = 24;
@@ -39,9 +45,8 @@ public partial class MainWindow
         fallbackStyle.Triggers.Add(emptySource);
         var fallback = new TextBlock
         {
-            Text = string.IsNullOrEmpty(destination.Name)
-                ? "?"
-                : System.Globalization.StringInfo.GetNextTextElement(destination.Name),
+            Text = destination.IsLayout ? "▦" : string.IsNullOrEmpty(destination.DisplayName)
+                ? "?" : System.Globalization.StringInfo.GetNextTextElement(destination.DisplayName),
             Foreground = (Brush)FindResource("AccentBrush"),
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -60,14 +65,24 @@ public partial class MainWindow
 
         var title = new TextBlock
         {
-            Text = destination.Name,
+            Text = destination.DisplayName,
             Foreground = Foreground,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(7, 0, 4, 0),
         };
-        Grid.SetColumn(title, 1);
-        row.Children.Add(title);
+        var activityLabel = new TextBlock
+        {
+            FontSize = 11,
+            MinHeight = 15,
+            Foreground = (Brush)FindResource("MutedTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Hidden,
+        };
+        var captions = new StackPanel { Margin = new Thickness(7, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        captions.Children.Add(title);
+        captions.Children.Add(activityLabel);
+        Grid.SetColumn(captions, 1);
+        row.Children.Add(captions);
 
         var runningStyle = new Style(typeof(Border));
         runningStyle.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("InactiveStatusBrush")));
@@ -76,8 +91,15 @@ public partial class MainWindow
             Binding = new Binding { Source = button, Path = new PropertyPath(DestinationRunningProperty) },
             Value = true,
         };
-        running.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("AccentBrush")));
+        running.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("RunningStatusBrush")));
         runningStyle.Triggers.Add(running);
+        var attention = new DataTrigger
+        {
+            Binding = new Binding { Source = button, Path = new PropertyPath(DestinationAttentionProperty) },
+            Value = true,
+        };
+        attention.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("AttentionStatusBrush")));
+        runningStyle.Triggers.Add(attention);
         var runningDot = new Border
         {
             Width = 5,
@@ -88,6 +110,17 @@ public partial class MainWindow
         };
         Grid.SetColumn(runningDot, 2);
         row.Children.Add(runningDot);
+        var keyLabel = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = (Brush)FindResource("AccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Right,
+        };
+        Grid.SetColumn(keyLabel, 3);
+        row.Children.Add(keyLabel);
+        _keyLabels[destination] = keyLabel;
+        _activityLabels[destination] = activityLabel;
         button.Content = row;
     }
 
@@ -104,25 +137,32 @@ public partial class MainWindow
         }
     }
 
-    private static void SetDestinationRunningState(Button button, bool running)
+    private static void SetDestinationStatus(Button button, bool running, bool attention)
     {
         button.SetValue(DestinationRunningProperty, running);
+        button.SetValue(DestinationAttentionProperty, running && attention);
         UpdateDestinationItemStatus(button);
     }
 
     private static void UpdateDestinationItemStatus(Button button)
     {
         bool running = (bool)button.GetValue(DestinationRunningProperty);
-        string status = Selector.GetIsSelected(button) ? "현재 목적지" : running ? "실행 중" : "꺼짐";
+        bool attention = (bool)button.GetValue(DestinationAttentionProperty);
+        string status = attention ? "확인할 알림" : Selector.GetIsSelected(button) ? "현재 목적지" : running ? "실행 중" : "꺼짐";
         AutomationProperties.SetItemStatus(button, status);
     }
 
     private void ApplyTopmostButtonAppearance()
     {
         TopmostButton.Content = Topmost ? "고정 켜짐" : "고정 꺼짐";
-        TopmostButton.Background = Topmost ? (Brush)FindResource("AccentSurfaceBrush") : Brushes.Transparent;
-        TopmostButton.Foreground = (Brush)FindResource(Topmost ? "AccentBrush" : "MutedTextBrush");
+        ApplyToggleColors(TopmostButton, Topmost);
         TopmostButton.ToolTip = Topmost ? "항상 위에 표시 끄기" : "항상 위에 표시 켜기";
         AutomationProperties.SetName(TopmostButton, (string)TopmostButton.ToolTip);
+    }
+
+    private void ApplyToggleColors(Button button, bool enabled)
+    {
+        button.Background = enabled ? (Brush)FindResource("EnabledSurfaceBrush") : Brushes.Transparent;
+        button.Foreground = (Brush)FindResource(enabled ? "RunningStatusBrush" : "MutedTextBrush");
     }
 }

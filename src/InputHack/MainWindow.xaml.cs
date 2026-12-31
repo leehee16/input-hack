@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -56,24 +55,31 @@ public partial class MainWindow : Window
             RefreshRunningStates();
         };
         _pollTimer.Start();
-        SourceInitialized += (_, _) =>
+        SourceInitialized += async (_, _) =>
         {
             HwndSource.FromHwnd(OwnHandle).AddHook(WindowMessage);
             InitializeDestinationShortcuts();
+            await UpdateDirectKeysModeAsync(_state.DirectKeysEnabled);
         };
-        FrameGrid.SizeChanged += (_, _) => SyncActiveAppWindow();
-        DpiChanged += (_, _) => Dispatcher.InvokeAsync(() => { SyncActiveAppWindow(); }, DispatcherPriority.Loaded);
+        FrameGrid.SizeChanged += (_, _) => SyncFrameWindowPositions();
+        DpiChanged += (_, _) =>
+        {
+            _appFits.Clear();
+            Dispatcher.InvokeAsync(SyncFrameWindowPositions, DispatcherPriority.Loaded);
+        };
         StateChanged += (_, _) => SyncHostWindowState();
         Activated += (_, _) =>
         {
             if (SyncActiveAppWindow())
                 WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
+            SyncTiledLayout(raiseWindows: true);
         };
         Closing += (_, _) => SaveState();
         Closed += (_, _) =>
         {
             _closed = true;
             DisposeDestinationShortcuts();
+            RemoveDirectKeyHook();
             _pollTimer.Stop();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
@@ -86,10 +92,25 @@ public partial class MainWindow : Window
 
     private void RebuildIcons()
     {
+        var previousOrder = IconStack.Children.OfType<Button>()
+            .Select(button => (Destination)button.Tag).ToList();
         IconStack.Children.Clear();
+        _sidebarRows.Clear();
         _iconImages.Clear();
-        foreach (Destination destination in _state.Destinations)
+        _keyLabels.Clear();
+        _activityLabels.Clear();
+        _state.Destinations = _state.Destinations.OrderByDescending(destination => destination.InTabGroup).ToList();
+        var divider = CreateTabGroupDivider();
+        _sidebarDivider = divider;
+        bool keepOrder = IsTabSequenceActive(Environment.TickCount64) || _draggedDestination is not null;
+        var destinations = keepOrder
+            ? previousOrder.Where(_state.Destinations.Contains).Concat(_state.Destinations).Distinct()
+                .OrderByDescending(destination => destination.InTabGroup)
+            : _state.Destinations.AsEnumerable();
+        foreach (Destination destination in destinations)
         {
+            if (!destination.InTabGroup && divider.Parent is null)
+                IconStack.Children.Add(divider);
             _iconImages[destination] = new Image
             {
                 Source = GetDestinationIcon(destination),
@@ -98,53 +119,91 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Tag = destination,
-                ToolTip = destination.IsWeb
-                    ? $"{destination.Name}\n{destination.Url}\n오른쪽 클릭: 목적지 메뉴"
-                    : $"{destination.Name}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴",
+                ToolTip = destination.IsLayout ? $"{destination.DisplayName}\n배치창"
+                    : destination.IsWeb
+                    ? $"{destination.DisplayName}\n{destination.Url}\n오른쪽 클릭: 목적지 메뉴"
+                    : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴",
                 Cursor = Cursors.Hand,
             };
-            button.Click += async (_, _) => await ActivateAsync(destination);
+            button.Click += async (_, _) =>
+            {
+                ResetTabSequence();
+                await ActivateAsync(destination);
+            };
             button.ContextMenu = CreateDestinationMenu(destination);
             ApplyDestinationButtonAppearance(button);
             EnableDestinationReordering(button);
+            _sidebarRows.Add(destination, button);
             IconStack.Children.Add(button);
         }
+        if (divider.Parent is null)
+            IconStack.Children.Add(divider);
         UpdateDestinationSelection();
         RefreshRunningStates();
     }
 
-    /// <summary>켜져 있지 않은 목적지 아이콘을 흐리게 표시한다.</summary>
     private void RefreshRunningStates()
     {
+        long now = Stopwatch.GetTimestamp();
+        AccumulateViewedTime(now);
+        _runningDestinations.Clear();
+        Destination? viewed = null;
+        var openWindows = new Lazy<IReadOnlyList<OpenWindow>>(() => WindowFinder.ListOpenWindows(OwnHandle));
+        var runningItems = _state.Destinations.Where(destination => !destination.IsLayout &&
+            (destination.IsWeb
+                ? _webViews.TryGetValue(destination, out WebView2? webView) && GetWebCore(webView) is not null
+                : FindAppWindow(destination, openWindows) is not null)).ToHashSet();
         foreach (object child in IconStack.Children)
         {
             if (child is Button button && button.Tag is Destination destination)
             {
-                bool running = destination.IsWeb
-                    ? _webViews.ContainsKey(destination)
-                    : FindAppWindow(destination) is not null;
-                SetDestinationRunningState(button, running);
+                bool running = destination.IsLayout
+                    ? runningItems.Any(item => LayoutContains(destination, item))
+                    : runningItems.Contains(destination);
+                bool viewing = running && IsViewingDestination(destination);
+                if (viewing)
+                    viewed = destination;
+                SetDestinationStatus(button, running, UpdateDestinationActivity(destination, running, viewing, now));
+                if (running)
+                    _runningDestinations.Add(destination);
             }
         }
+        UpdateSidebarOrderAndNumbers();
+        SetViewedDestination(viewed);
+        RefreshTiledLayout(openWindows);
+        SaveUsageIfDue(now);
     }
 
     // ---------- 목적지 켜기 ----------
 
-    private async Task ActivateAsync(Destination destination)
+    private async Task ActivateAsync(Destination destination, bool allowLaunch = true)
     {
-        if (_requestedDestination == destination)
+        if (_requestedDestination == destination ||
+            (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination)))
             return;
 
         int version = ++_activationVersion;
         _requestedDestination = destination;
         try
         {
-            if (destination.IsWeb)
+            if (_active != destination)
+                await RememberAppInputAsync(version);
+            if (!IsCurrentActivation(destination, version))
+                return;
+            if (_active != destination && IsCompanionWindow(NativeMethods.GetForegroundWindow()))
+                BringDestinationToForeground(OwnHandle);
+            if (destination.IsLayout)
+                await ActivateLayoutAsync(destination, version);
+            else if (destination.IsWeb)
                 await ActivateWebAsync(destination);
             else
-                await ActivateAppAsync(destination, version);
+                await ActivateAppAsync(destination, version, allowLaunch);
             if (IsCurrentActivation(destination, version))
+            {
                 RefreshRunningStates();
+                if (_active == destination && !destination.IsLayout)
+                    await FocusDestinationInputAsync(destination, version);
+            }
         }
         finally
         {
@@ -162,85 +221,158 @@ public partial class MainWindow : Window
             return;
         _active = destination;
         UpdateDestinationSelection();
-        if (!_webViews.TryGetValue(destination, out WebView2? webView))
-        {
+        RefreshTiledLayout();
+        if (!_webViews.TryGetValue(destination, out var existing) || GetWebCore(existing) is null)
             ShowPlaceholder("웹 목적지를 여는 중…");
-            webView = new WebView2 { Visibility = Visibility.Collapsed };
-            _webViews[destination] = webView;
-            FrameGrid.Children.Add(webView);
-            try
-            {
-                _webEnvironment ??= await CoreWebView2Environment.CreateAsync(
-                    userDataFolder: WebView2ProfileDir);
-                if (_closed || !_webViews.ContainsKey(destination))
-                    return;
-                await webView.EnsureCoreWebView2Async(_webEnvironment);
-                if (_closed || !_webViews.ContainsKey(destination))
-                    return;
-                webView.CoreWebView2.DocumentTitleChanged += (_, _) =>
-                {
-                    string title = webView.CoreWebView2.DocumentTitle;
-                    if (title.Length > 0 && destination.Name == HostOf(destination.Url))
-                    {
-                        destination.Name = title;
-                        SaveState();
-                        RebuildIcons();
-                    }
-                };
-                webView.CoreWebView2.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
-                webView.Source = new Uri(destination.Url);
-            }
-            catch (Exception ex)
-            {
-                if (_webViews.TryGetValue(destination, out var failedView) && failedView == webView)
-                {
-                    _webViews.Remove(destination);
-                    FrameGrid.Children.Remove(webView);
-                    webView.Dispose();
-                }
-                if (!_closed && _active == destination)
-                    ShowPlaceholder($"내장 브라우저를 열지 못했습니다.\n{ex.Message}");
-                return;
-            }
-        }
-        if (_closed || _active != destination || !_state.Destinations.Contains(destination))
+        WebView2? webView = await EnsureDestinationWebViewAsync(destination);
+        if (webView is null || _closed || _active != destination)
             return;
-        foreach (WebView2 other in _webViews.Values)
-            other.Visibility = other == webView ? Visibility.Visible : Visibility.Collapsed;
-        FramePlaceholder.Visibility = Visibility.Collapsed;
-        Activate();
-        webView.Focus();
+        SyncTiledLayout();
+        FrameMessage.Visibility = Visibility.Collapsed;
+        BringDestinationToForeground(OwnHandle);
+        if (NativeMethods.GetForegroundWindow() == OwnHandle)
+            webView.Focus();
+    }
+
+    private readonly Dictionary<Destination, Task<WebView2?>> _webLoads = new();
+
+    private async Task<WebView2?> EnsureDestinationWebViewAsync(Destination destination)
+    {
+        if (_webLoads.TryGetValue(destination, out var pending))
+            return await pending;
+        if (_webViews.TryGetValue(destination, out var existing))
+        {
+            if (GetWebCore(existing) is not null)
+                return existing;
+            DisposeWebView(destination, existing);
+        }
+
+        Task<WebView2?> load = CreateDestinationWebViewAsync(destination);
+        _webLoads[destination] = load;
+        try
+        {
+            return await load;
+        }
+        finally
+        {
+            _webLoads.Remove(destination);
+        }
+    }
+
+    private async Task<WebView2?> CreateDestinationWebViewAsync(Destination destination)
+    {
+        var webView = new WebView2 { Visibility = Visibility.Collapsed };
+        _webViews[destination] = webView;
+        FrameSurface.Children.Add(webView);
+        webView.GotKeyboardFocus += (_, _) => _focusedWebTile = destination;
+        try
+        {
+            var initializationTimeout = TimeSpan.FromSeconds(15);
+            _webEnvironment ??= await CoreWebView2Environment.CreateAsync(
+                userDataFolder: WebView2ProfileDir).WaitAsync(initializationTimeout);
+            if (_closed || !_webViews.ContainsKey(destination))
+                return null;
+            await webView.EnsureCoreWebView2Async(_webEnvironment).WaitAsync(initializationTimeout);
+            if (_closed || !_webViews.ContainsKey(destination))
+                return null;
+            var browser = webView.CoreWebView2;
+            browser.ProcessFailed += (_, e) =>
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    Dispatcher.InvokeAsync(() => OnWebBrowserExited(destination, webView));
+            };
+            browser.DocumentTitleChanged += (_, _) =>
+            {
+                string title = browser.DocumentTitle;
+                if (title.Length > 0 && destination.Name == HostOf(destination.Url))
+                {
+                    destination.Name = title;
+                    SaveState();
+                    RebuildIcons();
+                }
+            };
+            browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
+            browser.WebMessageReceived += (_, e) => HandleResponseMessage(destination, e);
+            await browser.AddScriptToExecuteOnDocumentCreatedAsync(
+                WebInputMemoryScript + "\n" + ChatGptResponseScript).WaitAsync(initializationTimeout);
+            if (_closed || !_webViews.ContainsKey(destination))
+                return null;
+            webView.Source = new Uri(destination.Url);
+            return webView;
+        }
+        catch (Exception ex)
+        {
+            if (_webViews.TryGetValue(destination, out var failedView) && failedView == webView)
+                DisposeWebView(destination, webView);
+            if (!_closed && _active == destination)
+                ShowPlaceholder($"내장 브라우저를 열지 못했습니다.\n{ex.Message}");
+            else if (!_closed)
+                _failedWebTiles.Add(destination);
+            return null;
+        }
+    }
+
+    private static CoreWebView2? GetWebCore(WebView2 view)
+    {
+        try
+        {
+            return view.CoreWebView2;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void OnWebBrowserExited(Destination destination, WebView2 view)
+    {
+        if (_closed || !_webViews.TryGetValue(destination, out WebView2? current) || current != view)
+            return;
+        DisposeWebView(destination, view);
+        _failedWebTiles.Add(destination);
+        if (_active == destination)
+            ShowPlaceholder("브라우저가 종료됐습니다. 아이콘을 눌러 다시 열어 주세요.");
+        RefreshRunningStates();
+    }
+
+    private void DisposeWebView(Destination destination, WebView2 view)
+    {
+        _webViews.Remove(destination);
+        FrameSurface.Children.Remove(view);
+        view.Dispose();
     }
 
     private void UpdateFavicon(Destination destination, WebView2 webView)
     {
         if (destination.CustomIconPng is null && _iconImages.TryGetValue(destination, out Image? image))
-            image.Source = GetFavicon(webView.CoreWebView2.FaviconUri);
+            image.Source = GetFavicon(GetWebCore(webView)?.FaviconUri);
     }
 
     private static string HostOf(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ? uri.Host : url;
 
-    private OpenWindow? FindAppWindow(Destination destination)
+    private OpenWindow? FindAppWindow(Destination destination, Lazy<IReadOnlyList<OpenWindow>>? openWindows = null)
     {
         foreach ((IntPtr handle, ManagedApp app) in _managedApps)
         {
             if (app.Destination == destination && IsSameWindow(handle, app))
                 return new OpenWindow(handle, destination.WindowTitle, destination.ExePath, app.ProcessId);
         }
-        return WindowFinder.FindDestination(destination, OwnHandle);
+        return WindowFinder.FindDestination(destination, openWindows?.Value ?? WindowFinder.ListOpenWindows(OwnHandle));
     }
 
-    private async Task ActivateAppAsync(Destination destination, int version)
+    private async Task<OpenWindow?> FindOrLaunchAppAsync(Destination destination, bool allowLaunch, Func<bool> isCurrent)
     {
         OpenWindow? window = FindAppWindow(destination);
         if (window is null)
         {
+            if (!allowLaunch)
+                return null;
             if (!File.Exists(destination.ExePath))
             {
                 MessageBox.Show(this, $"실행 파일을 찾을 수 없습니다.\n{destination.ExePath}",
-                    "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                    Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
             try
             {
@@ -250,33 +382,38 @@ public partial class MainWindow : Window
             catch (System.ComponentModel.Win32Exception ex)
             {
                 MessageBox.Show(this, $"앱을 실행하지 못했습니다.\n{ex.Message}",
-                    "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                    Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
             }
             // 창이 뜰 때까지 최대 10초 기다린다.
             for (int i = 0; i < 50 && window is null; i++)
             {
                 await Task.Delay(200);
-                if (!IsCurrentActivation(destination, version))
-                    return;
+                if (!isCurrent())
+                    return null;
                 window = FindAppWindow(destination);
             }
         }
         if (window is null)
         {
             MessageBox.Show(this, "창이 뜨는 것을 확인하지 못했습니다. 다시 눌러 보세요.",
-                "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+                Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return null;
         }
+        return window;
+    }
+
+    private async Task ActivateAppAsync(Destination destination, int version, bool allowLaunch)
+    {
+        OpenWindow? window = await FindOrLaunchAppAsync(destination, allowLaunch,
+            () => IsCurrentActivation(destination, version));
+        if (window is null || !IsCurrentActivation(destination, version))
+            return;
 
         IntPtr handle = window.Handle;
-        if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
-        {
-            var placement = new NativeMethods.WINDOWPLACEMENT { Length = Marshal.SizeOf<NativeMethods.WINDOWPLACEMENT>() };
-            if (!NativeMethods.GetWindowPlacement(handle, ref placement))
-                return;
-            app = new ManagedApp(destination, window.ProcessId, placement, WindowFinder.IsTopmost(handle));
-        }
+        ManagedApp? app = GetOrTrackApp(window, destination);
+        if (app is null)
+            return;
 
         bool switchingWindow = _activeAppHandle != handle;
         if (switchingWindow && !TrySwitchAwayFromApp())
@@ -284,7 +421,7 @@ public partial class MainWindow : Window
         _managedApps[handle] = app with { Destination = destination };
         _active = destination;
         UpdateDestinationSelection();
-        ShowPlaceholder(destination.Name);
+        ShowPlaceholder(destination.DisplayName);
 
         bool transitionsDisabled = switchingWindow && WindowFinder.SetTransitionsDisabled(handle, true);
         bool cloaked = false;
@@ -292,6 +429,7 @@ public partial class MainWindow : Window
         try
         {
             _activeAppHandle = handle;
+            RefreshTiledLayout();
             if (switchingWindow)
             {
                 if (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
@@ -301,7 +439,7 @@ public partial class MainWindow : Window
             }
 
             // Fit the incoming window before revealing it at its final position.
-            if (!WindowFinder.MoveIntoFrame(handle, FrameRectPhysical(), restore: true))
+            if (!FitAppWindow(handle, GetPhysicalTileBounds(0, destination), restore: true))
             {
                 HandleFitFailure();
                 return;
@@ -321,8 +459,7 @@ public partial class MainWindow : Window
                 WindowFinder.SetTransitionsDisabled(handle, false);
             _syncingApp = false;
         }
-        if (!NativeMethods.SetForegroundWindow(handle) && Activate())
-            NativeMethods.SetForegroundWindow(handle);
+        BringDestinationToForeground(handle);
     }
 
     private IntPtr WindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -330,8 +467,14 @@ public partial class MainWindow : Window
         if (message == WmHotkey)
             handled = HandleDestinationHotkey(wParam);
         else if (message == NativeMethods.WM_WINDOWPOSCHANGED)
-            SyncActiveAppWindow();
+            SyncFrameWindowPositions();
         return IntPtr.Zero;
+    }
+
+    private void SyncFrameWindowPositions()
+    {
+        SyncActiveAppWindow();
+        SyncTiledLayout();
     }
 
     private bool SyncActiveAppWindow()
@@ -343,6 +486,8 @@ public partial class MainWindow : Window
         if (!IsSameWindow(handle, _managedApps[handle]))
         {
             _managedApps.Remove(handle);
+            _appFits.Remove(handle);
+            ForgetAppInput(handle);
             _activeAppHandle = IntPtr.Zero;
             _active = null;
             UpdateDestinationSelection();
@@ -355,7 +500,7 @@ public partial class MainWindow : Window
         _syncingApp = true;
         try
         {
-            if (WindowFinder.MoveIntoFrame(handle, FrameRectPhysical(), restore: NativeMethods.IsZoomed(handle)))
+            if (FitAppWindow(handle, GetPhysicalTileBounds(0, _active), restore: NativeMethods.IsZoomed(handle)))
                 return true;
             HandleFitFailure();
             return false;
@@ -368,6 +513,15 @@ public partial class MainWindow : Window
 
     private void SyncHostWindowState()
     {
+        if (WindowState == WindowState.Minimized)
+        {
+            foreach (var tile in _nativeTiles.Values)
+                HideCompanion(tile.Handle);
+        }
+        else
+        {
+            SyncTiledLayout(raiseWindows: true);
+        }
         IntPtr handle = _activeAppHandle;
         if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
             return;
@@ -391,7 +545,7 @@ public partial class MainWindow : Window
 
     private void HandleFitFailure()
     {
-        string? name = _active?.Name;
+        string? name = _active?.DisplayName;
         IntPtr handle = _activeAppHandle;
         if (!ParkActiveApp())
         {
@@ -415,10 +569,13 @@ public partial class MainWindow : Window
 
     private void ShowPlaceholder(string text)
     {
-        foreach (WebView2 webView in _webViews.Values)
-            webView.Visibility = Visibility.Collapsed;
+        foreach (var (destination, webView) in _webViews)
+        {
+            if (!_webTiles.ContainsKey(destination))
+                webView.Visibility = Visibility.Collapsed;
+        }
         FramePlaceholder.Text = text;
-        FramePlaceholder.Visibility = Visibility.Visible;
+        FrameMessage.Visibility = Visibility.Visible;
     }
 
     private static bool IsSameWindow(IntPtr handle, ManagedApp app) =>
@@ -426,10 +583,13 @@ public partial class MainWindow : Window
 
     private bool TrySwitchAwayFromApp()
     {
+        // Give the frame focus before hiding the app that currently owns it.
+        if (_activeAppHandle != IntPtr.Zero && NativeMethods.GetForegroundWindow() == _activeAppHandle)
+            BringDestinationToForeground(OwnHandle);
         if (ParkActiveApp())
             return true;
         MessageBox.Show(this, "현재 앱 창을 숨길 수 없습니다. 앱을 닫거나 창을 최소화한 뒤 다시 전환해 주세요.",
-            "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Information);
+            Title, MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
 
@@ -458,43 +618,41 @@ public partial class MainWindow : Window
 
     private void RestoreApp(IntPtr handle)
     {
+        _appFits.Remove(handle);
+        ForgetAppInput(handle);
         if (!_managedApps.Remove(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
             return;
         WindowFinder.SetStacking(handle, app.OriginalTopmost, raise: false);
         NativeMethods.SetWindowPlacement(handle, app.OriginalPlacement);
     }
 
-    private Rect FrameRectPhysical()
-    {
-        return new Rect(FrameGrid.PointToScreen(new Point()),
-            FrameGrid.PointToScreen(new Point(FrameGrid.ActualWidth, FrameGrid.ActualHeight)));
-    }
-
     // ---------- 등록 / 해제 ----------
 
     private void Register_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new RegisterWindow(OwnHandle) { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result is not null)
+        if (ChooseDestination() is { } destination)
         {
-            _state.Destinations.Add(dialog.Result);
+            _state.Destinations.Add(destination);
             SaveState();
             RebuildIcons();
         }
     }
 
+    private Destination? ChooseDestination()
+    {
+        var dialog = new RegisterWindow(OwnHandle) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
     private void RemoveDestination(Destination destination)
     {
         MessageBoxResult answer = MessageBox.Show(this,
-            $"'{destination.Name}' 등록을 해제할까요?",
-            "입력창 해킹", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            $"'{destination.DisplayName}' 등록을 해제할까요?",
+            Title, MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK)
             return;
-        if (_webViews.Remove(destination, out WebView2? webView))
-        {
-            FrameGrid.Children.Remove(webView);
-            webView.Dispose();
-        }
+        if (_webViews.TryGetValue(destination, out WebView2? webView))
+            DisposeWebView(destination, webView);
         if (_active == destination)
         {
             _active = null;
@@ -506,6 +664,14 @@ public partial class MainWindow : Window
                      .Select(pair => pair.Key).ToArray())
             RestoreApp(handle);
         _state.Destinations.Remove(destination);
+        _failedWebTiles.Remove(destination);
+        foreach (Destination layout in _state.Destinations.Where(item => item.IsLayout))
+        {
+            for (int index = 0; index < layout.LayoutItems.Count; index++)
+                if (layout.LayoutItems[index] == destination.Id)
+                    layout.LayoutItems[index] = null;
+        }
+        _activity.Remove(destination);
         SaveState();
         RebuildIcons();
     }
@@ -517,7 +683,7 @@ public partial class MainWindow : Window
         if (e.ButtonState != MouseButtonState.Pressed)
             return;
         DragMove();
-        SyncActiveAppWindow();
+        SyncFrameWindowPositions();
     }
 
     private void Topmost_Click(object sender, RoutedEventArgs e)
@@ -525,6 +691,7 @@ public partial class MainWindow : Window
         Topmost = !Topmost;
         if (SyncActiveAppWindow())
             WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
+        SyncTiledLayout(raiseWindows: true);
         _state.Topmost = Topmost;
         UpdateTopmostButton();
         SaveState();
@@ -554,6 +721,7 @@ public partial class MainWindow : Window
                             StringComparison.OrdinalIgnoreCase))
                         d.Name = d.WindowTitle;
                 }
+                MigratePinnedLayout();
             }
         }
         catch
@@ -564,6 +732,7 @@ public partial class MainWindow : Window
 
     private void SaveState()
     {
+        AccumulateViewedTime(Stopwatch.GetTimestamp());
         _state.Left = Left;
         _state.Top = Top;
         _state.Width = Width;
@@ -572,6 +741,9 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(StateDir);
         string json = JsonSerializer.Serialize(_state,
             new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(StatePath, json);
+        string pendingPath = Path.Combine(StateDir, $"destinations.{Environment.ProcessId}.tmp");
+        File.WriteAllText(pendingPath, json);
+        File.Move(pendingPath, StatePath, overwrite: true);
+        _usageChanged = false;
     }
 }

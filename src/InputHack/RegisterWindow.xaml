@@ -4,18 +4,18 @@
         Title="목적지 등록"
         Width="560" Height="540"
         MinWidth="410" MinHeight="340"
-        Background="#10141B" Foreground="#EDF2FA"
+        Background="#121212" Foreground="#F1F1F1"
         FontFamily="Segoe UI, Malgun Gothic"
         UseLayoutRounding="True"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
-        <SolidColorBrush x:Key="PanelBrush" Color="#171D27"/>
-        <SolidColorBrush x:Key="EdgeBrush" Color="#303A49"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#92B7FF"/>
-        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#263C60"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#1C1C1C"/>
+        <SolidColorBrush x:Key="EdgeBrush" Color="#393939"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#D6D6D6"/>
+        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#343434"/>
         <Style TargetType="Button">
             <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-            <Setter Property="Foreground" Value="#EDF2FA"/>
+            <Setter Property="Foreground" Value="#F1F1F1"/>
             <Setter Property="BorderBrush" Value="{StaticResource EdgeBrush}"/>
             <Setter Property="Padding" Value="11,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -30,7 +30,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#5374A9"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#686868"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
@@ -41,7 +41,7 @@
             </Setter>
         </Style>
         <Style TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="#EDF2FA"/>
+            <Setter Property="Foreground" Value="#F1F1F1"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -53,7 +53,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#222D3D"/>
+                                <Setter TargetName="Surface" Property="Background" Value="#292929"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}"/>
@@ -77,16 +77,16 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="주소 등록" Click="RegisterUrl_Click"
                             Background="{StaticResource AccentSurfaceBrush}" Margin="8,0,0,0"/>
-                    <TextBox x:Name="UrlBox" Padding="8,5" Background="#10141B" Foreground="#EDF2FA"
-                             BorderBrush="{StaticResource EdgeBrush}" CaretBrush="#EDF2FA"
+                    <TextBox x:Name="UrlBox" Padding="8,5" Background="#121212" Foreground="#F1F1F1"
+                             BorderBrush="{StaticResource EdgeBrush}" CaretBrush="#F1F1F1"
                              AutomationProperties.Name="웹 주소" ToolTip="예: https://claude.ai"/>
                 </DockPanel>
                 <TextBlock Text="로그인은 프로그램 전용 프로필에 저장됩니다."
-                           Foreground="#AEBACB" FontSize="12" Margin="0,7,0,0"/>
+                           Foreground="#B5B5B5" FontSize="12" Margin="0,7,0,0"/>
             </StackPanel>
         </Border>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
-            <TextBlock DockPanel.Dock="Right" Text="두 번 눌러 등록" Foreground="#AEBACB"
+            <TextBlock DockPanel.Dock="Right" Text="두 번 눌러 등록" Foreground="#B5B5B5"
                        FontSize="12" VerticalAlignment="Center"/>
             <TextBlock Text="열린 창" FontWeight="SemiBold" FontSize="14"/>
         </DockPanel>

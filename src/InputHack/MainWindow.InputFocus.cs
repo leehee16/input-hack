@@ -5,30 +5,154 @@ namespace InputHack;
 
 public partial class MainWindow
 {
-    private async Task FocusDestinationInputAsync(Destination destination, int version)
-    {
-        if (destination.IsWeb)
-        {
-            if (!_webViews.TryGetValue(destination, out var webView) || webView.CoreWebView2 is not { } browser)
-                return;
+    private const string WebInputMemoryScript = """
+        (() => {
+          const selector = 'textarea, [contenteditable="true"], [contenteditable="plaintext-only"], input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"]';
+          const canFocus = el => el?.matches(selector) && el.isConnected &&
+            !el.matches(':disabled, [readonly]') && el.getClientRects().length > 0 &&
+            getComputedStyle(el).visibility === 'visible' && !el.closest('[inert], [aria-hidden="true"]');
+          let lastInput;
+          document.addEventListener('focusin', event => {
+            const editor = event.target.closest?.(selector);
+            if (canFocus(editor)) lastInput = editor;
+          }, true);
 
+          window[Symbol.for('InputHack.focusEditor')] = () => {
+            if (!document.hasFocus()) return;
+            const current = document.activeElement;
+            if (canFocus(current) || current?.tagName === 'IFRAME') return;
+            if (canFocus(lastInput)) {
+              lastInput.focus();
+              return;
+            }
+            const inputs = [...document.querySelectorAll(selector)].filter(canFocus);
+            const editor = inputs.find(el => el.matches('textarea, [contenteditable]'));
+            (editor ?? inputs[0])?.focus();
+          };
+        })();
+        """;
+
+    private sealed record AppInput(IntPtr Child, AutomationElement? Editor);
+    private readonly Dictionary<IntPtr, AppInput> _lastAppInput = new();
+
+    private void ForgetAppInput(IntPtr handle) => _lastAppInput.Remove(handle);
+
+    private async Task RememberAppInputAsync(int version)
+    {
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+        IntPtr handle = IsCompanionWindow(foreground) ? foreground : _activeAppHandle;
+        if (handle == IntPtr.Zero)
+            return;
+
+        uint thread = NativeMethods.GetWindowThreadProcessId(handle, out uint pid);
+        var info = new NativeMethods.GUITHREADINFO { Size = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+        _lastAppInput.TryGetValue(handle, out var previous);
+        IntPtr child = thread != 0 && NativeMethods.GetGUIThreadInfo(thread, ref info) &&
+            NativeMethods.IsChild(handle, info.Focus) ? info.Focus : previous?.Child ?? IntPtr.Zero;
+        AutomationElement? editor = previous?.Editor;
+        if (NativeMethods.GetForegroundWindow() == handle)
+        {
             try
             {
-                await browser.ExecuteScriptAsync("""
-                    (() => {
-                      if (!document.hasFocus()) return;
-                      const selector = 'textarea, [contenteditable="true"], [contenteditable="plaintext-only"], input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"]';
-                      const current = document.activeElement;
-                      if (current?.matches(selector) || current?.tagName === 'IFRAME') return;
-                      const candidates = [...document.querySelectorAll(selector)].filter(el =>
-                        !el.matches(':disabled, [readonly]') &&
-                        el.getClientRects().length > 0 &&
-                        getComputedStyle(el).visibility === 'visible' &&
-                        !el.closest('[inert], [aria-hidden="true"]'));
-                      const editor = candidates.find(el => el.matches('textarea, [contenteditable]'));
-                      (editor ?? candidates[0])?.focus();
-                    })();
-                    """);
+                AutomationElement? focused = await Task.Run(() => ReadFocusedEditor(handle, pid))
+                    .WaitAsync(TimeSpan.FromMilliseconds(90));
+                editor = focused ?? editor;
+            }
+            catch (TimeoutException)
+            {
+                // A slow accessibility provider must not stall switching.
+            }
+        }
+
+        if (!_closed && _activationVersion == version && (_activeAppHandle == handle || IsCompanionWindow(handle)))
+            _lastAppInput[handle] = new AppInput(child, editor);
+    }
+
+    private static AutomationElement? ReadFocusedEditor(IntPtr handle, uint pid)
+    {
+        try
+        {
+            if (NativeMethods.GetForegroundWindow() != handle)
+                return null;
+            AutomationElement? input = AutomationElement.FocusedElement;
+            return input is not null && input.Current.ProcessId == pid &&
+                IsEditable(input) && NativeMethods.GetForegroundWindow() == handle ? input : null;
+        }
+        catch (Exception ex) when (IsAutomationFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static bool IsShellHandoff(IntPtr foreground) =>
+        foreground == IntPtr.Zero || foreground == NativeMethods.GetShellWindow();
+
+    private void BringDestinationToForeground(IntPtr target)
+    {
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+        if (foreground == target)
+            return;
+
+        if (NativeMethods.SetForegroundWindow(target) || foreground == IntPtr.Zero ||
+            (foreground != OwnHandle && foreground != _activeAppHandle && !IsCompanionWindow(foreground)))
+            return;
+
+        uint thread = NativeMethods.GetWindowThreadProcessId(foreground, out _);
+        RunWithInputQueue(thread, () => NativeMethods.SetForegroundWindow(target));
+    }
+
+    private static void RunWithInputQueue(uint thread, Action action)
+    {
+        if (thread == 0)
+            return;
+        uint localThread = NativeMethods.GetCurrentThreadId();
+        if (thread == localThread)
+        {
+            action();
+            return;
+        }
+        if (!NativeMethods.AttachThreadInput(localThread, thread, true))
+            return;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            NativeMethods.AttachThreadInput(localThread, thread, false);
+        }
+    }
+
+    private async Task FocusDestinationInputAsync(Destination destination, int version)
+    {
+        IntPtr target = destination.IsWeb ? OwnHandle
+            : _nativeTiles.TryGetValue(destination, out var tile) ? tile.Handle : _activeAppHandle;
+        if (target == IntPtr.Zero)
+            return;
+
+        // Win32 may complete a foreground switch on another thread.
+        for (int attempt = 0; attempt < 3 && NativeMethods.GetForegroundWindow() != target; attempt++)
+        {
+            await Task.Delay(35);
+            if (!IsCurrentActivation(destination, version) ||
+                (_active != destination && !_nativeTiles.ContainsKey(destination) && !_webTiles.ContainsKey(destination)))
+                return;
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            if (foreground != OwnHandle && foreground != target && !IsShellHandoff(foreground))
+                return;
+            BringDestinationToForeground(target);
+        }
+        if (NativeMethods.GetForegroundWindow() != target)
+            return;
+
+        if (destination.IsWeb)
+        {
+            if (!_webViews.TryGetValue(destination, out var webView) || GetWebCore(webView) is not { } browser)
+                return;
+            webView.Focus();
+            try
+            {
+                await browser.ExecuteScriptAsync("window[Symbol.for('InputHack.focusEditor')]?.()");
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException)
             {
@@ -37,49 +161,82 @@ public partial class MainWindow
             return;
         }
 
-        IntPtr handle = _activeAppHandle;
-        if (handle == IntPtr.Zero)
+        _lastAppInput.TryGetValue(target, out var previous);
+        if (previous is { Child: var child } && NativeMethods.IsChild(target, child))
+        {
+            uint thread = NativeMethods.GetWindowThreadProcessId(child, out _);
+            RunWithInputQueue(thread, () => NativeMethods.SetFocus(child));
+        }
+
+        try
+        {
+            await Task.Run(() => FocusNativeEditor(target, version, previous?.Editor))
+                .WaitAsync(TimeSpan.FromMilliseconds(250));
+        }
+        catch (TimeoutException)
+        {
+            // Leave the active window usable if its accessibility provider is slow.
+        }
+    }
+
+    private void FocusNativeEditor(IntPtr handle, int version, AutomationElement? previous)
+    {
+        bool StillActive() => Volatile.Read(ref _activationVersion) == version &&
+            NativeMethods.GetForegroundWindow() == handle;
+        if (!StillActive())
             return;
 
-        await Task.Run(() =>
+        if (previous is not null)
         {
-            if (Volatile.Read(ref _activationVersion) != version || NativeMethods.GetForegroundWindow() != handle)
-                return;
-
             try
             {
-                AutomationElement? focused = AutomationElement.FocusedElement;
-                ControlType? type = focused?.Current.ControlType;
-                if (type == ControlType.Edit || type == ControlType.Document)
-                    return;
-
-                AutomationElement window = AutomationElement.FromHandle(handle);
-                var edit = new AndCondition(
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
-                    new PropertyCondition(AutomationElement.IsEnabledProperty, true),
-                    new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
-                    new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty, true),
-                    new PropertyCondition(AutomationElement.IsPasswordProperty, false));
-                AutomationElement? document = window.FindFirst(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
-
-                // In a browser, avoid moving focus to the address bar.
-                foreach (AutomationElement element in (document ?? window).FindAll(TreeScope.Descendants, edit))
+                if (IsEditable(previous) && !previous.Current.IsOffscreen && StillActive())
                 {
-                    if (element.TryGetCurrentPattern(ValuePattern.Pattern, out object value) &&
-                        ((ValuePattern)value).Current.IsReadOnly)
-                        continue;
+                    previous.SetFocus();
+                    return;
+                }
+            }
+            catch (Exception ex) when (IsAutomationFailure(ex))
+            {
+                // The view may have replaced the remembered editor.
+            }
+        }
 
-                    if (Volatile.Read(ref _activationVersion) == version && NativeMethods.GetForegroundWindow() == handle)
-                        element.SetFocus();
+        try
+        {
+            AutomationElement? focused = AutomationElement.FocusedElement;
+            if (focused is not null && IsEditable(focused))
+                return;
+
+            AutomationElement window = AutomationElement.FromHandle(handle);
+            var edit = new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty, true),
+                new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
+            AutomationElement? document = window.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+            // Avoid selecting the browser address bar when the document has its own controls.
+            foreach (AutomationElement element in (document ?? window).FindAll(TreeScope.Descendants, edit))
+            {
+                if (IsEditable(element) && StillActive())
+                {
+                    element.SetFocus();
                     break;
                 }
             }
-            catch (Exception ex) when (ex is COMException or ElementNotAvailableException or
-                                       InvalidOperationException or UnauthorizedAccessException)
-            {
-                // Some external applications do not expose a focusable input control.
-            }
-        });
+        }
+        catch (Exception ex) when (IsAutomationFailure(ex))
+        {
+            // Some external applications do not expose a focusable input control.
+        }
     }
+
+    private static bool IsEditable(AutomationElement element) =>
+        (element.Current.ControlType == ControlType.Edit || element.Current.ControlType == ControlType.Document) &&
+        element.Current.IsEnabled && !element.Current.IsPassword &&
+        (!element.TryGetCurrentPattern(ValuePattern.Pattern, out object value) ||
+            !((ValuePattern)value).Current.IsReadOnly);
+
+    private static bool IsAutomationFailure(Exception ex) =>
+        ex is COMException or ElementNotAvailableException or InvalidOperationException or UnauthorizedAccessException;
 }

@@ -54,6 +54,7 @@ public partial class MainWindow
                 return;
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
+            ResetTabSequence();
             await CycleDestinationAsync(hotkey == NextDestinationHotkey ? 1 : -1);
         }));
         return true;
@@ -61,7 +62,7 @@ public partial class MainWindow
 
     private async Task CycleDestinationAsync(int direction)
     {
-        var destinations = _state.Destinations;
+        var destinations = _runningDestinations;
         int count = destinations.Count;
         if (count == 0)
             return;
@@ -71,13 +72,10 @@ public partial class MainWindow
         int next = current < 0
             ? (direction > 0 ? 0 : count - 1)
             : (current + direction + count) % count;
-        Destination target = destinations[next];
-        Task activation = ActivateAsync(target);
-        int version = _activationVersion;
-        await activation;
-        if (IsCurrentActivation(target, version) && _active == target)
-            await FocusDestinationInputAsync(target, version);
+        await ActivateFromShortcutAsync(destinations[next]);
     }
+
+    private Task ActivateFromShortcutAsync(Destination target) => ActivateAsync(target, allowLaunch: false);
 
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint virtualKey);

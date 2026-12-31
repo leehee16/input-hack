@@ -24,11 +24,13 @@ public partial class MainWindow
             }
         }
 
+        if (destination.IsLayout)
+            return null;
         if (!destination.IsWeb)
             return WindowFinder.GetExeIcon(destination.ExePath);
 
         return _webViews.TryGetValue(destination, out var webView)
-            ? GetFavicon(webView.CoreWebView2?.FaviconUri)
+            ? GetFavicon(GetWebCore(webView)?.FaviconUri)
             : null;
     }
 
@@ -49,14 +51,41 @@ public partial class MainWindow
     private ContextMenu CreateDestinationMenu(Destination destination)
     {
         var menu = new ContextMenu();
+        var rename = new MenuItem { Header = "탭 이름 바꾸기…" };
+        rename.Click += (_, _) => RenameDestination(destination);
+        var resetName = new MenuItem { Header = "기본 이름으로 복원", IsEnabled = destination.CustomName is not null };
+        resetName.Click += (_, _) => SetDestinationName(destination, null);
         var change = new MenuItem { Header = "아이콘 이미지 변경…" };
         change.Click += (_, _) => ChangeDestinationIcon(destination);
         var reset = new MenuItem { Header = "기본 아이콘으로 복원", IsEnabled = destination.CustomIconPng is not null };
         reset.Click += (_, _) => SetCustomDestinationIcon(destination, null);
         var remove = new MenuItem { Header = "등록 해제" };
         remove.Click += (_, _) => RemoveDestination(destination);
+        var moveGroup = new MenuItem { Header = destination.InTabGroup ? "Tab 전환 그룹에서 빼기" : "Tab 전환 그룹에 넣기" };
+        moveGroup.Click += (_, _) => MoveToTabGroup(destination, !destination.InTabGroup);
+        var size = new MenuItem { Header = "칸 안에서 표시 크기" };
+        foreach (int percent in new[] { 100, 85, 70, 55 })
+        {
+            var option = new MenuItem
+            {
+                Header = $"{percent}%",
+                IsCheckable = true,
+                IsChecked = destination.FrameScalePercent == percent,
+            };
+            option.Click += (_, _) => ChangeFrameScale(destination, percent);
+            size.Items.Add(option);
+        }
+        menu.Items.Add(rename);
+        menu.Items.Add(resetName);
+        menu.Items.Add(new Separator());
         menu.Items.Add(change);
         menu.Items.Add(reset);
+        menu.Items.Add(moveGroup);
+        if (!destination.IsLayout)
+        {
+            menu.Items.Add(CreateAssignToLayoutMenu(destination));
+            menu.Items.Add(size);
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(remove);
         return menu;

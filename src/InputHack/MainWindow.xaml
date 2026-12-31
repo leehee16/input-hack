@@ -2,12 +2,12 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:InputHack"
-        Title="입력창 해킹"
+        Title="탭윈도우"
         Width="1100" Height="760"
-        MinWidth="260" MinHeight="250"
+        MinWidth="350" MinHeight="250"
         WindowStyle="None"
-        Background="#10141B"
-        Foreground="#EDF2FA"
+        Background="#121212"
+        Foreground="#F1F1F1"
         FontFamily="Segoe UI, Malgun Gothic"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
@@ -15,12 +15,15 @@
         ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="True">
     <Window.Resources>
-        <SolidColorBrush x:Key="PanelBrush" Color="#171D27"/>
-        <SolidColorBrush x:Key="EdgeBrush" Color="#303A49"/>
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#AEBACB"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#92B7FF"/>
-        <SolidColorBrush x:Key="InactiveStatusBrush" Color="#697487"/>
-        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#263C60"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#1C1C1C"/>
+        <SolidColorBrush x:Key="EdgeBrush" Color="#393939"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#B5B5B5"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#D6D6D6"/>
+        <SolidColorBrush x:Key="InactiveStatusBrush" Color="#7A7A7A"/>
+        <SolidColorBrush x:Key="RunningStatusBrush" Color="#6DD99A"/>
+        <SolidColorBrush x:Key="AttentionStatusBrush" Color="#FF777B"/>
+        <SolidColorBrush x:Key="EnabledSurfaceBrush" Color="#21402E"/>
+        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#343434"/>
 
         <Style x:Key="ChromeButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -74,11 +77,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#222D3D"/>
+                                <Setter TargetName="Surface" Property="Background" Value="#292929"/>
                             </Trigger>
                             <Trigger Property="Selector.IsSelected" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#5374A9"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#686868"/>
                                 <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -105,7 +108,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="148"/>
+            <ColumnDefinition Width="204"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -113,17 +116,19 @@
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,0,1">
             <DockPanel Margin="0,0,6,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="DirectKeysButton" Style="{StaticResource ChromeButtonStyle}"
+                            Click="DirectKeys_Click" Margin="0,0,4,0"/>
                     <Button x:Name="TopmostButton" Style="{StaticResource ChromeButtonStyle}" Click="Topmost_Click"/>
                     <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="4,0,0,0"
                             Style="{StaticResource ChromeButtonStyle}" Click="Close_Click"
-                            AutomationProperties.Name="입력창 해킹 닫기" ToolTip="닫기"/>
+                            AutomationProperties.Name="탭윈도우 닫기" ToolTip="닫기"/>
                 </StackPanel>
                 <Border Background="Transparent" Cursor="SizeAll"
                         MouseLeftButtonDown="DragHandle_MouseLeftButtonDown" ToolTip="끌어서 창 움직이기">
                     <StackPanel Orientation="Horizontal" Margin="13,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="&#xE8A7;" FontFamily="Segoe MDL2 Assets" FontSize="15"
                                    Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
-                        <TextBlock Text="입력창 해킹" FontWeight="SemiBold" Margin="8,0,0,0"
+                        <TextBlock Text="탭윈도우" FontWeight="SemiBold" Margin="8,0,0,0"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
@@ -133,9 +138,19 @@
         <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,1,0">
             <DockPanel Margin="7,8">
+                <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Content="설정" Margin="0,7,0,0"
+                        Style="{StaticResource ChromeButtonStyle}" Click="Settings_Click">
+                    <Button.ContextMenu>
+                        <ContextMenu Placement="Top">
+                            <MenuItem Header="사용 기록" Click="UsageLog_Click"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <Button DockPanel.Dock="Bottom" Content="＋ 등록" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
-                        Background="{StaticResource AccentSurfaceBrush}" Foreground="#E7EFFF"/>
+                        Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
+                <Button DockPanel.Dock="Bottom" Content="＋ 배치창" Margin="0,7,0,0"
+                        Style="{StaticResource ChromeButtonStyle}" Click="Layout_Click"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="IconStack"/>
                 </ScrollViewer>
@@ -143,13 +158,20 @@
         </Border>
 
         <Border Grid.Row="1" Grid.Column="1" Margin="8,8,8,16"
-                Background="#111823" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
-            <Grid x:Name="FrameGrid">
-                <TextBlock x:Name="FramePlaceholder"
-                           Text="왼쪽 아이콘을 눌러 목적지를 여세요"
-                           Foreground="{StaticResource MutedTextBrush}" FontSize="14"
-                           TextAlignment="Center" TextWrapping="Wrap" Margin="12"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
+            <Grid x:Name="FrameGrid" ClipToBounds="True">
+                <Canvas x:Name="FrameSurface">
+                    <Button x:Name="LayoutOptionsButton" Content="배치 설정" Style="{StaticResource ChromeButtonStyle}"
+                            Click="LayoutOptions_Click" Canvas.Left="2" Canvas.Top="2" Panel.ZIndex="2"
+                            Visibility="Collapsed"/>
+                    <Border x:Name="FrameMessage">
+                        <TextBlock x:Name="FramePlaceholder"
+                                   Text="왼쪽 아이콘을 눌러 목적지를 여세요"
+                                   Foreground="{StaticResource MutedTextBrush}" FontSize="14"
+                                   TextAlignment="Center" TextWrapping="Wrap" Margin="12"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </Canvas>
             </Grid>
         </Border>
     </Grid>

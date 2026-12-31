@@ -17,6 +17,7 @@ public static class WindowFinder
     public static List<OpenWindow> ListOpenWindows(IntPtr excludeHandle)
     {
         var result = new List<OpenWindow>();
+        var paths = new Dictionary<uint, string>();
         NativeMethods.EnumWindows((hWnd, _) =>
         {
             if (hWnd == excludeHandle || !NativeMethods.IsWindowVisible(hWnd))
@@ -33,7 +34,11 @@ public static class WindowFinder
             if (string.IsNullOrWhiteSpace(title))
                 return true;
             NativeMethods.GetWindowThreadProcessId(hWnd, out uint pid);
-            string exePath = GetExePath(pid);
+            if (!paths.TryGetValue(pid, out string? exePath))
+            {
+                exePath = GetExePath(pid);
+                paths.Add(pid, exePath);
+            }
             if (exePath.Length == 0)
                 return true;
             result.Add(new OpenWindow(hWnd, title, exePath, pid));
@@ -80,9 +85,9 @@ public static class WindowFinder
     /// 제목이 안 맞는 같은 실행 파일 창은 임의로 가져오지 않는다.
     /// 제목 정보 없이 실행 파일만 등록한 경우에만 같은 실행 파일 첫 창을 쓴다.
     /// </summary>
-    public static OpenWindow? FindDestination(Destination destination, IntPtr excludeHandle)
+    internal static OpenWindow? FindDestination(Destination destination, IReadOnlyList<OpenWindow> windows)
     {
-        var candidates = ListOpenWindows(excludeHandle)
+        var candidates = windows
             .Where(w => string.Equals(w.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (candidates.Count == 0)
@@ -100,7 +105,7 @@ public static class WindowFinder
             w => w.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static bool MoveIntoFrame(IntPtr handle, Rect frame, bool restore)
+    internal static bool MoveIntoFrame(IntPtr handle, Rect frame, bool restore, bool allowSmaller = false)
     {
         if (restore && (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle)))
             NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
@@ -120,14 +125,16 @@ public static class WindowFinder
         right += Math.Clamp(outer.Right - visible.Right, 0, 32);
         bottom += Math.Clamp(outer.Bottom - visible.Bottom, 0, 32);
 
-        bool Matches(NativeMethods.RECT rect) =>
+        bool Matches(NativeMethods.RECT rect, bool allowSmallerBounds) =>
             Math.Abs(rect.Left - left) <= 1 && Math.Abs(rect.Top - top) <= 1 &&
-            Math.Abs(rect.Right - right) <= 1 && Math.Abs(rect.Bottom - bottom) <= 1;
+            (allowSmallerBounds
+                ? rect.Right > rect.Left && rect.Bottom > rect.Top && rect.Right <= right + 1 && rect.Bottom <= bottom + 1
+                : Math.Abs(rect.Right - right) <= 1 && Math.Abs(rect.Bottom - bottom) <= 1);
 
-        return Matches(outer) ||
+        return Matches(outer, false) ||
             (NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, right - left, bottom - top,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOZORDER) &&
-             NativeMethods.GetWindowRect(handle, out outer) && Matches(outer));
+             NativeMethods.GetWindowRect(handle, out outer) && Matches(outer, allowSmaller));
     }
 
     internal static bool SetTransitionsDisabled(IntPtr handle, bool disabled) =>
