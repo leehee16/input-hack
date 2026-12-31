@@ -24,8 +24,6 @@ public partial class MainWindow
             }
         }
 
-        if (destination.IsLayout)
-            return null;
         if (!destination.IsWeb)
             return WindowFinder.GetExeIcon(destination.ExePath);
 
@@ -81,13 +79,9 @@ public partial class MainWindow
         menu.Items.Add(change);
         menu.Items.Add(reset);
         menu.Items.Add(moveGroup);
-        if (!destination.IsLayout)
-        {
-            menu.Items.Add(CreateAssignToLayoutMenu(destination));
-            menu.Items.Add(size);
-            menu.Items.Add(new Separator());
-            AddAlertMenuItems(menu, destination);
-        }
+        menu.Items.Add(size);
+        menu.Items.Add(new Separator());
+        AddAlertMenuItems(menu, destination);
         menu.Items.Add(new Separator());
         menu.Items.Add(remove);
         return menu;

@@ -5,11 +5,11 @@ namespace InputHack;
 
 internal sealed class DirectKeyboardHook(Action<Destination> onShortcut) : IDisposable
 {
-    internal sealed record Snapshot(nint Host, nint Primary, nint[] Companions,
+    internal sealed record Snapshot(nint Host, nint Primary,
         Destination[] NumberTargets, Destination[] TabTargets, Destination? Selected)
     {
         public bool OwnsForeground(nint window) =>
-            window != 0 && (window == Host || window == Primary || Array.IndexOf(Companions, window) >= 0);
+            window != 0 && (window == Host || window == Primary);
     }
 
     private const int KeyDown = 0x0100;

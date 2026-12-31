@@ -150,8 +150,6 @@
                 <Button DockPanel.Dock="Bottom" Content="＋ 등록" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
                         Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
-                <Button DockPanel.Dock="Bottom" Content="＋ 배치창" Margin="0,7,0,0"
-                        Style="{StaticResource ChromeButtonStyle}" Click="Layout_Click"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="IconStack"/>
                 </ScrollViewer>
@@ -162,9 +160,6 @@
                 Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
             <Grid x:Name="FrameGrid" ClipToBounds="True">
                 <Canvas x:Name="FrameSurface">
-                    <Button x:Name="LayoutOptionsButton" Content="배치 설정" Style="{StaticResource ChromeButtonStyle}"
-                            Click="LayoutOptions_Click" Canvas.Left="2" Canvas.Top="2" Panel.ZIndex="2"
-                            Visibility="Collapsed"/>
                     <Border x:Name="FrameMessage">
                         <TextBlock x:Name="FramePlaceholder"
                                    Text="왼쪽 아이콘을 눌러 목적지를 여세요"
