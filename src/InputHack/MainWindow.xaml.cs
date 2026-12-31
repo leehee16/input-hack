@@ -123,13 +123,17 @@ public partial class MainWindow : Window
                 Source = GetDestinationIcon(destination),
             };
 
+            string alertTooltip = destination.AlertRegion is { } region
+                ? $"\n알림 영역 지정됨 · {(region.Enabled ? "켜짐" : "꺼짐")} · " +
+                  (region.Mode == AlertMode.Changed ? "바뀔 때 알림" : "정지하면 알림")
+                : "";
             var button = new Button
             {
                 Tag = destination,
-                ToolTip = destination.IsLayout ? $"{destination.DisplayName}\n배치창"
+                ToolTip = (destination.IsLayout ? $"{destination.DisplayName}\n배치창"
                     : destination.IsWeb
                     ? $"{destination.DisplayName}\n{destination.Url}\n오른쪽 클릭: 목적지 메뉴"
-                    : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴",
+                    : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴") + alertTooltip,
                 Cursor = Cursors.Hand,
             };
             button.Click += async (_, _) =>
@@ -732,6 +736,8 @@ public partial class MainWindow : Window
                         string.Equals(d.Name, Path.GetFileNameWithoutExtension(d.ExePath),
                             StringComparison.OrdinalIgnoreCase))
                         d.Name = d.WindowTitle;
+                    // 범위 밖 좌표·0 이하 크기 같은 무효한 알림 영역은 지운다(옛 파일은 필드가 없어 null).
+                    d.AlertRegion = WatchRegion.Normalize(d.AlertRegion);
                 }
                 MigratePinnedLayout();
             }

@@ -1,4 +1,88 @@
+using System.Text.Json.Serialization;
+
 namespace InputHack;
+
+/// <summary>
+/// 목적지 안에서 알림을 감시할 영역(ROI).
+/// 액자(칸 안 표시 크기 포함) 영역 기준 정규화 좌표(0~1, 좌상단 원점)라서
+/// 창 크기·DPI·칸 배치가 바뀌어도 같은 화면 부위를 가리킨다.
+/// </summary>
+public sealed class WatchRegion
+{
+    /// <summary>이보다 작은 폭·높이는 영역으로 보지 않는다(0~1 정규화 기준, 1%).</summary>
+    public const double MinSize = 0.01;
+
+    /// <summary>왼쪽(0~1).</summary>
+    public double X { get; set; }
+
+    /// <summary>위쪽(0~1).</summary>
+    public double Y { get; set; }
+
+    /// <summary>너비(0~1).</summary>
+    public double W { get; set; }
+
+    /// <summary>높이(0~1).</summary>
+    public double H { get; set; }
+
+    /// <summary>이 목적지의 알림 감시 켜짐/꺼짐.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>알림 방식. 기본은 Settled(움직임이 멈추면 알림), Changed는 반전 옵션(바뀌면 알림).</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public AlertMode Mode { get; set; } = AlertMode.Settled;
+
+    /// <summary>좌표가 0~1 범위 안이고 최소 크기 이상인지.</summary>
+    [JsonIgnore]
+    public bool IsValid => IsValidBounds(X, Y, W, H);
+
+    /// <summary>정규화 좌표 네 값이 유효한지 검사한다.</summary>
+    public static bool IsValidBounds(double x, double y, double w, double h) =>
+        double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(w) && double.IsFinite(h) &&
+        x >= 0 && y >= 0 && w >= MinSize && h >= MinSize &&
+        x + w <= 1 + 1e-6 && y + h <= 1 + 1e-6;
+
+    /// <summary>
+    /// 드래그한 픽셀 영역을 0~1 정규화 영역으로 바꾼다.
+    /// 영역 밖으로 넘친 부분은 잘라 내고, 최소 크기보다 작거나 영역 크기가 0이면 null.
+    /// </summary>
+    public static WatchRegion? FromPixelRect(double left, double top, double width, double height,
+        double areaWidth, double areaHeight, bool enabled, AlertMode mode)
+    {
+        if (!double.IsFinite(left) || !double.IsFinite(top) ||
+            !double.IsFinite(width) || !double.IsFinite(height) ||
+            !double.IsFinite(areaWidth) || !double.IsFinite(areaHeight) ||
+            !(areaWidth > 0) || !(areaHeight > 0))
+            return null;
+        double x1 = Math.Clamp(left / areaWidth, 0, 1);
+        double y1 = Math.Clamp(top / areaHeight, 0, 1);
+        double x2 = Math.Clamp((left + width) / areaWidth, 0, 1);
+        double y2 = Math.Clamp((top + height) / areaHeight, 0, 1);
+        double w = x2 - x1;
+        double h = y2 - y1;
+        if (!(w >= MinSize) || !(h >= MinSize))
+            return null;
+        return new WatchRegion { X = x1, Y = y1, W = w, H = h, Enabled = enabled, Mode = mode };
+    }
+
+    /// <summary>
+    /// 저장 파일에서 읽은 영역을 정리한다. 유효하지 않으면 null(영역 없음)로 지우고,
+    /// 모르는 알림 방식은 기본값(Settled)으로 되돌린다.
+    /// </summary>
+    public static WatchRegion? Normalize(WatchRegion? region)
+    {
+        if (region is null || !region.IsValid)
+            return null;
+        if (!Enum.IsDefined(region.Mode))
+            region.Mode = AlertMode.Settled;
+        return region;
+    }
+
+    /// <summary>같은 값을 가진 복사본.</summary>
+    public WatchRegion Clone() => new()
+    {
+        X = X, Y = Y, W = W, H = H, Enabled = Enabled, Mode = Mode,
+    };
+}
 
 /// <summary>등록된 목적지 하나. 아이콘 줄의 항목이다.</summary>
 public sealed class Destination
@@ -30,6 +114,8 @@ public sealed class Destination
     public int FrameScalePercent { get; set; } = 100;
     public int SlotCount { get; set; } = 2;
     public List<Guid?> LayoutItems { get; set; } = new();
+    /// <summary>알림을 감시할 지정 영역(ROI). 없으면 null — 옛 저장 파일에는 없어도 그대로 읽힌다.</summary>
+    public WatchRegion? AlertRegion { get; set; }
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
     public bool IsLayout => string.Equals(Kind, "layout", StringComparison.OrdinalIgnoreCase);

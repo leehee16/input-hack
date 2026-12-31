@@ -85,6 +85,8 @@ public partial class MainWindow
         {
             menu.Items.Add(CreateAssignToLayoutMenu(destination));
             menu.Items.Add(size);
+            menu.Items.Add(new Separator());
+            AddAlertMenuItems(menu, destination);
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(remove);
