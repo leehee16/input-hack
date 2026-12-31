@@ -166,10 +166,12 @@ public partial class MainWindow
             if (NativeMethods.GetForegroundWindow() == handle)
                 BringDestinationToForeground(_activeAppHandle != IntPtr.Zero ? _activeAppHandle : OwnHandle);
         }
+        // 활성 앱 창이 액자 뒤로 밀렸으면 앱 창을 HWND_TOPMOST로 올리는 대신 액자를 앱 창 바로 뒤로 내린다
+        // (Topmost 상태에서 열린 우클릭 메뉴 팝업을 앱 창이 덮지 않게).
         IntPtr active = _activeAppHandle;
         if (active != IntPtr.Zero && NativeMethods.IsWindowVisible(active) && !NativeMethods.IsIconic(active) &&
             WindowFinder.IsBehind(active, OwnHandle))
-            WindowFinder.SetStacking(active, Topmost, raise: true);
+            WindowFinder.KeepActiveAppInFront(active, OwnHandle);
     }
 
     private void SyncTiledLayout()

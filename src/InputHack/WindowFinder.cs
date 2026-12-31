@@ -199,6 +199,51 @@ public static class WindowFinder
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
     }
 
+    /// <summary>
+    /// SetWindowPos의 hWndInsertAfter가 액자를 자기 topmost 밴드의 맨 위로 올리려는 요청인지.
+    /// HWND_TOP은 항상 밴드 맨 위로 올린다. HWND_TOPMOST는 액자가 이미 topmost일 때만 밴드 맨 위이고,
+    /// topmost가 아니면 밴드 승격(topmost로 바꾸기)이므로 건드리면 안 된다.
+    /// </summary>
+    internal static bool IsTopOfBandRequest(IntPtr insertAfter, bool frameTopmost) =>
+        insertAfter == IntPtr.Zero ||
+        (insertAfter == NativeMethods.HWND_TOPMOST && frameTopmost);
+
+    /// <summary>
+    /// 액자(frameHandle)를 활성 앱 창(activeHandle) 바로 뒤(z-order)로 내린다
+    /// (SetWindowPos(frameHandle, activeHandle, …, SWP_NOACTIVATE)).
+    /// 활성 앱 창은 액자보다 앞에 남아 액자 영역의 빈 판을 덮고, 액자 바로 뒤에 끼워 둔
+    /// 비활성 앱 창들은 여전히 액자 뒤에 남는다. 액자와 활성 앱 창이 같은 topmost 밴드이고
+    /// 둘 다 보이며 최소화되지 않았을 때만 동작한다.
+    /// </summary>
+    internal static bool PlaceFrameBehindActive(IntPtr frameHandle, IntPtr activeHandle)
+    {
+        if (frameHandle == IntPtr.Zero || activeHandle == IntPtr.Zero || frameHandle == activeHandle ||
+            !NativeMethods.IsWindow(frameHandle) || !NativeMethods.IsWindow(activeHandle) ||
+            !NativeMethods.IsWindowVisible(frameHandle) || !NativeMethods.IsWindowVisible(activeHandle) ||
+            NativeMethods.IsIconic(frameHandle) || NativeMethods.IsIconic(activeHandle) ||
+            IsTopmost(frameHandle) != IsTopmost(activeHandle))
+            return false;
+        if (IsBehind(frameHandle, activeHandle))
+            return true; // 이미 액자가 활성 앱 창보다 뒤에 있다.
+        return NativeMethods.SetWindowPos(frameHandle, activeHandle, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// 활성 앱 창이 액자보다 앞에 보이도록 유지한다. 액자를 활성 앱 창 위로 올리는 대신
+    /// 액자를 활성 앱 창 바로 뒤로 내려, Topmost 상태에서도 열린 우클릭 메뉴 팝업을 덮지 않는다.
+    /// topmost 밴드가 다르면 먼저 액자와 같은 밴드로 맞춘다.
+    /// </summary>
+    internal static void KeepActiveAppInFront(IntPtr activeHandle, IntPtr frameHandle)
+    {
+        if (activeHandle == IntPtr.Zero || frameHandle == IntPtr.Zero || activeHandle == frameHandle ||
+            !NativeMethods.IsWindow(activeHandle) || !NativeMethods.IsWindow(frameHandle))
+            return;
+        if (IsTopmost(activeHandle) != IsTopmost(frameHandle))
+            SetStacking(activeHandle, IsTopmost(frameHandle), raise: false);
+        PlaceFrameBehindActive(frameHandle, activeHandle);
+    }
+
     internal static void SetStacking(IntPtr handle, bool topmost, bool raise)
     {
         const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE;

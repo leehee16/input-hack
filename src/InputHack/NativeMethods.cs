@@ -139,7 +139,21 @@ internal static class NativeMethods
     internal const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     internal const int DWMWA_CLOAK = 13;
+    internal const int WM_WINDOWPOSCHANGING = 0x0046;
     internal const int WM_WINDOWPOSCHANGED = 0x0047;
+
+    /// <summary>WM_WINDOWPOSCHANGING / WM_WINDOWPOSCHANGED의 lParam이 가리키는 구조체.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPOS
+    {
+        public IntPtr hwnd;
+        public IntPtr hwndInsertAfter;
+        public int x;
+        public int y;
+        public int cx;
+        public int cy;
+        public uint flags;
+    }
     internal const uint GW_HWNDPREV = 3;
     internal const int SW_HIDE = 0;
     internal const int SW_SHOWNOACTIVATE = 4;
