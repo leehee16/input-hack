@@ -17,5 +17,6 @@
     <Compile Include="../../src/InputHack/PixelChangeComparer.cs" Link="PixelChangeComparer.cs" />
     <Compile Include="../../src/InputHack/Destination.cs" Link="Destination.cs" />
     <Compile Include="../../src/InputHack/WatchRoiMapper.cs" Link="WatchRoiMapper.cs" />
+    <Compile Include="../../src/InputHack/SidebarWheelLayout.cs" Link="SidebarWheelLayout.cs" />
   </ItemGroup>
 </Project>
