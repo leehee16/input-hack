@@ -128,7 +128,5 @@ public partial class MainWindow
             PublishDirectKeyTargets();
     }
 
-    private bool IsTabSequenceActive(long now) => _directKeyHook?.IsTabSequenceActive(now) == true;
-
     private void ResetTabSequence() => _directKeyHook?.ResetTabSequence();
 }

@@ -1,7 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace InputHack;
 
@@ -44,6 +43,7 @@ public partial class MainWindow
                 _draggedDestination = null;
                 foreach (Button row in IconStack.Children.OfType<Button>())
                     SetDropEdge(row, "None");
+                UpdateSidebarOrderAndNumbers();
             }
         };
         button.DragOver += (_, e) =>
@@ -69,50 +69,6 @@ public partial class MainWindow
 
     private static bool IsAfterRow(Button button, DragEventArgs e) =>
         e.GetPosition(button).Y >= button.ActualHeight / 2;
-
-    private Border CreateTabGroupDivider()
-    {
-        var edge = (Brush)FindResource("EdgeBrush");
-        var accent = (Brush)FindResource("AccentBrush");
-        var divider = new Border
-        {
-            AllowDrop = true,
-            Background = Brushes.Transparent,
-            BorderBrush = edge,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Margin = new Thickness(4, 5, 4, 6),
-            Padding = new Thickness(0, 4, 0, 3),
-            ToolTip = "선 위의 목적지만 Tab으로 전환합니다. 선 위나 아래로 끌어 그룹을 바꿀 수 있습니다.",
-            Child = new TextBlock
-            {
-                Text = "Tab 전환 ↑",
-                FontSize = 11,
-                Foreground = (Brush)FindResource("MutedTextBrush"),
-            },
-        };
-        divider.DragOver += (_, e) =>
-        {
-            bool canMove = _draggedDestination is not null &&
-                e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
-            e.Effects = canMove ? DragDropEffects.Move : DragDropEffects.None;
-            divider.BorderBrush = canMove ? accent : edge;
-            e.Handled = true;
-        };
-        divider.DragLeave += (_, _) => divider.BorderBrush = edge;
-        divider.Drop += (_, e) =>
-        {
-            divider.BorderBrush = edge;
-            e.Handled = true;
-            e.Effects = DragDropEffects.None;
-            if (_draggedDestination is { } source &&
-                e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
-            {
-                MoveToTabGroup(source, e.GetPosition(divider).Y < divider.ActualHeight / 2);
-                e.Effects = DragDropEffects.Move;
-            }
-        };
-        return divider;
-    }
 
     private void MoveToTabGroup(Destination source, bool inTabGroup)
     {

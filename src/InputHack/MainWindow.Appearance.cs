@@ -40,6 +40,7 @@ public partial class MainWindow
             return;
         button.Style = (Style)FindResource("DestinationButtonStyle");
         AutomationProperties.SetName(button, destination.DisplayName);
+        Selector.SetIsSelected(button, ReferenceEquals(destination, _active));
 
         // 버튼을 만드는 순간부터 거리 기준 기본 배율·불투명도를 붙여, 첫 프레임에 스케일 1.0인
         // 평평한 리스트가 번쩍이지 않게 한다. 정확한 거리 값은 같은 동기 패스에서 뒤이어
@@ -150,10 +151,6 @@ public partial class MainWindow
 
     private void UpdateDestinationSelection()
     {
-        // 현재 탭이 접힌 제외 그룹에 들어가면 그 그룹을 펼쳐서 보이게 한다.
-        if (_active is { InTabGroup: false } && _excludedCollapsed)
-            _excludedCollapsed = false;
-
         foreach (Button button in IconStack.Children.OfType<Button>())
         {
             bool selected = ReferenceEquals(button.Tag, _active);
@@ -161,11 +158,7 @@ public partial class MainWindow
             UpdateDestinationItemStatus(button);
         }
 
-        // BringIntoView 대신 현재 탭을 스크롤 뷰포트 세로 기준점(아래쪽 72%)에 맞추고,
-        // 중심에서의 거리에 따라 목록을 단계적으로 축소한다.
-        ArrangeSidebarChildren();
-        SyncRunningLabelsToDisplay();
-        ApplyWheelLayout(centerActive: true);
+        UpdateSidebarOrderAndNumbers(centerActive: true);
     }
 
     private static void SetDestinationStatus(Button button, bool running, bool attention)
