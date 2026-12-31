@@ -153,6 +153,7 @@
                             <MenuItem Header="사용 기록" Click="UsageLog_Click"/>
                             <Separator/>
                             <MenuItem x:Name="CheckForUpdatesMenuItem" Header="업데이트 확인" Click="CheckForUpdates_Click"/>
+                            <MenuItem Header="버전 기록…" Click="ReleaseHistory_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -162,10 +163,17 @@
                     <StackPanel>
                         <TextBlock x:Name="UpdateMessage" Text="업데이트가 있습니다"
                                    TextWrapping="Wrap" Foreground="#F1F1F1" Margin="0,0,0,6"/>
-                        <Button x:Name="UpdateActionButton" Content="다운로드 및 다시 시작"
-                                Style="{StaticResource ChromeButtonStyle}"
-                                Background="{StaticResource AccentSurfaceBrush}"
-                                Click="UpdateAction_Click"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="UpdateActionButton" Content="다운로드 및 다시 시작"
+                                    Style="{StaticResource ChromeButtonStyle}"
+                                    Background="{StaticResource AccentSurfaceBrush}"
+                                    Click="UpdateAction_Click" Margin="0,0,6,4"/>
+                            <Button x:Name="ReleaseHistoryButton" Content="버전 기록"
+                                    Style="{StaticResource ChromeButtonStyle}" Padding="6,5"
+                                    Foreground="{StaticResource AccentBrush}"
+                                    Click="ReleaseHistory_Click" ToolTip="버전별 변경 내용 보기"
+                                    Margin="0,0,0,4"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
                 <Button DockPanel.Dock="Bottom" Content="＋ 등록" Margin="0,7,0,0"

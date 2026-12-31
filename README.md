@@ -12,7 +12,7 @@
 
 [GitHub Releases](https://github.com/leehee16/input-hack/releases)에서 버전별 설치 파일과 변경 내역을 볼 수 있다.
 
-설치된 앱은 실행할 때와 이후 30분마다 새 버전을 확인한다. 업데이트가 있으면 왼쪽 아래 알림에서 **다운로드 및 다시 시작**을 눌러 적용할 수 있고, **설정 → 업데이트 확인**으로 직접 확인할 수도 있다. v0.3.0까지 설치본에는 앱내 업데이트 기능이 없으므로, 앱에서 업데이트 알림을 받으려면 업데이트 기능이 포함된 설치본을 한 번 직접 설치해야 한다.
+설치된 앱은 실행할 때와 이후 30분마다 새 버전을 확인한다. 업데이트가 있으면 왼쪽 아래 알림에서 **다운로드 및 다시 시작**을 눌러 적용할 수 있고, **설정 → 업데이트 확인**으로 직접 확인할 수도 있다. 업데이트 알림의 **버전 기록** 버튼이나 **설정 → 버전 기록…**에서 최근 버전의 변경 내용을 앱 안에서 볼 수 있다. 버전 기록 창은 GitHub Releases의 공개 릴리스만 최신순으로 보여 주며(초안 제외), 현재 설치 버전과 같은 항목에 `현재` 배지를 붙이고, 항목마다 **GitHub에서 보기** 링크와 **새로 고침**을 제공한다. 오프라인·요청 한도 초과 등으로 불러오지 못해도 앱은 그대로이며, 창 안에 안내와 **GitHub 릴리스 페이지 열기** 버튼을 보여 준다. v0.3.0까지 설치본에는 앱내 업데이트 기능이 없으므로, 앱에서 업데이트 알림을 받으려면 업데이트 기능이 포함된 설치본을 한 번 직접 설치해야 한다.
 
 ## 동작
 
@@ -165,6 +165,8 @@ src/InputHack/
   WindowFrameCapturer.cs       앱 창 캡처(PrintWindow + GetDIBits)
   RegisterWindow.xaml / .xaml.cs  열린 창 목록에서 등록
   ShortcutSettingsWindow.xaml / .xaml.cs  단축키 설정(전환 키 캡처·강제 키 체크박스)
+  ReleaseHistoryWindow.xaml / .xaml.cs  버전 기록(GitHub Releases 변경 내용·현재 버전 표시)
+  ReleaseHistoryParser.cs      GitHub Releases 응답 파싱(순수 함수, 단위 테스트 있음)
   RegionSelectWindow.xaml / .xaml.cs  알림 영역 드래그 지정 오버레이
   WindowFinder.cs              창 열거·찾기·이동·아이콘 추출
   NativeMethods.cs             Win32 P/Invoke
