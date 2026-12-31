@@ -121,6 +121,134 @@ public sealed class Destination
     public bool IsLayout => string.Equals(Kind, "layout", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>
+/// 목적지 전환 단축키 하나. 수정자(Modifiers)에는 Windows MOD_ALT/CONTROL/SHIFT/WIN 값만 저장하고,
+/// RegisterHotKey에 넘길 때 MOD_NOREPEAT를 더해 키를 누르고 있을 때의 반복 전환을 막는다.
+/// </summary>
+public sealed class ShortcutSetting
+{
+    public const uint ModAlt = 0x0001;
+    public const uint ModControl = 0x0002;
+    public const uint ModShift = 0x0004;
+    public const uint ModWin = 0x0008;
+    public const uint ModNoRepeat = 0x4000;
+    public const uint SupportedModifiers = ModAlt | ModControl | ModShift | ModWin;
+    /// <summary>'.'(OEM_PERIOD) — 기본 다음 목적지 키.</summary>
+    public const uint DefaultNextVirtualKey = 0xBE;
+    /// <summary>','(OEM_COMMA) — 기본 이전 목적지 키.</summary>
+    public const uint DefaultPreviousVirtualKey = 0xBC;
+
+    /// <summary>MOD_ALT/CONTROL/SHIFT/WIN 조합. MOD_NOREPEAT는 저장하지 않는다.</summary>
+    public uint Modifiers { get; set; } = ModControl;
+
+    /// <summary>Windows 가상 키 코드. 예: 0xBE = '.', 0xC0 = '`'.</summary>
+    public uint VirtualKey { get; set; }
+
+    /// <summary>RegisterHotKey에 넘기는 수정자 값(MOD_NOREPEAT 포함).</summary>
+    [JsonIgnore]
+    public uint HotkeyModifiers => Modifiers | ModNoRepeat;
+
+    /// <summary>사람이 읽는 표기. 예: "Ctrl + .", "Alt + `".</summary>
+    [JsonIgnore]
+    public string DisplayText => Format(Modifiers, VirtualKey);
+
+    /// <summary>핫키로 등록할 수 있는 조합인지(지원 수정자 1개 이상, 메인 키가 수정자 키가 아님).</summary>
+    [JsonIgnore]
+    public bool IsValid => IsValidCombination(Modifiers, VirtualKey);
+
+    public static ShortcutSetting DefaultNext => new() { Modifiers = ModControl, VirtualKey = DefaultNextVirtualKey };
+    public static ShortcutSetting DefaultPrevious => new() { Modifiers = ModControl, VirtualKey = DefaultPreviousVirtualKey };
+
+    public static bool IsValidCombination(uint modifiers, uint virtualKey)
+    {
+        if (virtualKey == 0 || virtualKey > 0xFF || IsModifierKey(virtualKey))
+            return false;
+        if ((modifiers & SupportedModifiers) == 0)
+            return false;
+        return (modifiers & ~SupportedModifiers) == 0;
+    }
+
+    /// <summary>수정자 키 자체는 메인 키가 될 수 없다.</summary>
+    public static bool IsModifierKey(uint virtualKey) =>
+        virtualKey is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C ||
+        (virtualKey >= 0xA0 && virtualKey <= 0xA5);
+
+    /// <summary>
+    /// 저장 파일에서 읽은 값을 정리한다. 유효하지 않으면(null 포함) 기본값의 복사본을 돌려준다.
+    /// </summary>
+    public static ShortcutSetting Normalize(ShortcutSetting? setting, ShortcutSetting fallback) =>
+        setting is { IsValid: true } ? setting.Clone() : fallback.Clone();
+
+    public ShortcutSetting Clone() => new() { Modifiers = Modifiers, VirtualKey = VirtualKey };
+
+    /// <summary>같은 조합인지(지원 수정자와 가상 키가 모두 같음).</summary>
+    public bool Matches(ShortcutSetting? other) =>
+        other is not null &&
+        (Modifiers & SupportedModifiers) == (other.Modifiers & SupportedModifiers) &&
+        VirtualKey == other.VirtualKey;
+
+    /// <summary>예: (MOD_CONTROL, 0xBE) → "Ctrl + .", (MOD_ALT, 0xC0) → "Alt + `".</summary>
+    public static string Format(uint modifiers, uint virtualKey)
+    {
+        var parts = new List<string>(5);
+        if ((modifiers & ModControl) != 0) parts.Add("Ctrl");
+        if ((modifiers & ModAlt) != 0) parts.Add("Alt");
+        if ((modifiers & ModShift) != 0) parts.Add("Shift");
+        if ((modifiers & ModWin) != 0) parts.Add("Win");
+        parts.Add(KeyName(virtualKey));
+        return string.Join(" + ", parts);
+    }
+
+    /// <summary>가상 키 코드를 사람이 읽는 이름으로 바꾼다. 모르는 키는 "키 0xNN".</summary>
+    public static string KeyName(uint virtualKey)
+    {
+        if (virtualKey is >= 0x41 and <= 0x5A) return ((char)virtualKey).ToString();   // A-Z
+        if (virtualKey is >= 0x30 and <= 0x39) return ((char)virtualKey).ToString();   // 0-9
+        if (virtualKey is >= 0x70 and <= 0x87) return $"F{virtualKey - 0x6F}";         // F1-F24
+        if (virtualKey is >= 0x60 and <= 0x69) return $"Num {virtualKey - 0x60}";       // Num 0-9
+        return virtualKey switch
+        {
+            0x08 => "Backspace",
+            0x09 => "Tab",
+            0x0D => "Enter",
+            0x13 => "Pause",
+            0x14 => "Caps Lock",
+            0x1B => "Esc",
+            0x20 => "Space",
+            0x21 => "Page Up",
+            0x22 => "Page Down",
+            0x23 => "End",
+            0x24 => "Home",
+            0x25 => "←",
+            0x26 => "↑",
+            0x27 => "→",
+            0x28 => "↓",
+            0x2D => "Insert",
+            0x2E => "Delete",
+            0x6A => "Num *",
+            0x6B => "Num +",
+            0x6D => "Num -",
+            0x6E => "Num .",
+            0x6F => "Num /",
+            0x90 => "Num Lock",
+            0x91 => "Scroll Lock",
+            0xBA => ";",
+            0xBB => "=",
+            0xBC => ",",
+            0xBD => "-",
+            0xBE => ".",
+            0xBF => "/",
+            0xC0 => "`",
+            0xDB => "[",
+            0xDC => "\\",
+            0xDD => "]",
+            0xDE => "'",
+            0xE2 => "\\",
+            _ => $"키 0x{virtualKey:X2}",
+        };
+    }
+}
+
 /// <summary>저장 파일 전체 모양.</summary>
 public sealed class SavedState
 {
@@ -132,8 +260,27 @@ public sealed class SavedState
     public double Height { get; set; } = 760;
     /// <summary>맨 위에 고정 여부. 기본은 켜짐.</summary>
     public bool Topmost { get; set; } = true;
-    public bool DirectKeysEnabled { get; set; }
+    /// <summary>숫자·Tab 강제 키(저수준 키보드 훅) 사용. 명시적으로 기본 꺼짐.</summary>
+    public bool DirectKeysEnabled { get; set; } = false;
+    /// <summary>다음 목적지 전환 단축키. 기본 Ctrl + .</summary>
+    public ShortcutSetting NextShortcut { get; set; } = ShortcutSetting.DefaultNext;
+    /// <summary>이전 목적지 전환 단축키. 기본 Ctrl + ,</summary>
+    public ShortcutSetting PreviousShortcut { get; set; } = ShortcutSetting.DefaultPrevious;
     public int LayoutSlots { get; set; } = 1;
+
+    /// <summary>
+    /// 로드한 단축키 설정을 정리한다. 잘못된 값은 기본값으로 되돌리고,
+    /// 두 전환 키가 같으면 이전 키를 기본값으로 바꾼다(기본값끼리 겹치면 둘 다 기본값).
+    /// </summary>
+    public void NormalizeShortcuts()
+    {
+        NextShortcut = ShortcutSetting.Normalize(NextShortcut, ShortcutSetting.DefaultNext);
+        PreviousShortcut = ShortcutSetting.Normalize(PreviousShortcut, ShortcutSetting.DefaultPrevious);
+        if (NextShortcut.Matches(PreviousShortcut))
+            PreviousShortcut = ShortcutSetting.DefaultPrevious;
+        if (NextShortcut.Matches(PreviousShortcut))
+            NextShortcut = ShortcutSetting.DefaultNext;
+    }
 }
 
 public sealed class UsageSession

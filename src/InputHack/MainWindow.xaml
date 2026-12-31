@@ -117,7 +117,7 @@
             <DockPanel Margin="0,0,6,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="DirectKeysButton" Style="{StaticResource ChromeButtonStyle}"
-                            Click="DirectKeys_Click" Margin="0,0,4,0"/>
+                            Click="ShortcutSettings_Click" Margin="0,0,4,0"/>
                     <Button x:Name="TopmostButton" Style="{StaticResource ChromeButtonStyle}" Click="Topmost_Click"/>
                     <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="4,0,0,0"
                             Style="{StaticResource ChromeButtonStyle}" Click="Close_Click"
@@ -142,6 +142,7 @@
                         Style="{StaticResource ChromeButtonStyle}" Click="Settings_Click">
                     <Button.ContextMenu>
                         <ContextMenu Placement="Top">
+                            <MenuItem Header="단축키 설정…" Click="ShortcutSettings_Click"/>
                             <MenuItem Header="사용 기록" Click="UsageLog_Click"/>
                         </ContextMenu>
                     </Button.ContextMenu>

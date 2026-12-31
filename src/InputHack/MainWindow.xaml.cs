@@ -67,7 +67,9 @@ public partial class MainWindow : Window
         {
             HwndSource.FromHwnd(OwnHandle).AddHook(WindowMessage);
             InitializeDestinationShortcuts();
-            await UpdateDirectKeysModeAsync(_state.DirectKeysEnabled);
+            if (!await UpdateDirectKeysModeAsync(_state.DirectKeysEnabled) && !_closed)
+                MessageBox.Show(this, "숫자와 Tab 전환을 켜지 못했습니다.", Title,
+                    MessageBoxButton.OK, MessageBoxImage.Information);
         };
         FrameGrid.SizeChanged += (_, _) => SyncFrameWindowPositions();
         DpiChanged += (_, _) =>
@@ -745,6 +747,8 @@ public partial class MainWindow : Window
                     d.AlertRegion = WatchRegion.Normalize(d.AlertRegion);
                 }
                 MigratePinnedLayout();
+                // 단축키 설정이 없거나 잘못된 옛 파일·값은 기본값(Ctrl + . / Ctrl + ,)으로 되돌린다.
+                _state.NormalizeShortcuts();
             }
         }
         catch
