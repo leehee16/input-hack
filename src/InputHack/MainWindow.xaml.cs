@@ -138,17 +138,12 @@ public partial class MainWindow : Window
         _keyLabels.Clear();
         _activityLabels.Clear();
         _state.Destinations = _state.Destinations.OrderByDescending(destination => destination.InTabGroup).ToList();
-        var divider = CreateTabGroupDivider();
-        _sidebarDivider = divider;
-        bool keepOrder = IsTabSequenceActive(Environment.TickCount64) || _draggedDestination is not null;
-        var destinations = keepOrder
+        var destinations = _draggedDestination is not null
             ? previousOrder.Where(_state.Destinations.Contains).Concat(_state.Destinations).Distinct()
                 .OrderByDescending(destination => destination.InTabGroup)
             : _state.Destinations.AsEnumerable();
         foreach (Destination destination in destinations)
         {
-            if (!destination.InTabGroup && divider.Parent is null)
-                IconStack.Children.Add(divider);
             _iconImages[destination] = new Image
             {
                 Source = GetDestinationIcon(destination),
@@ -178,9 +173,6 @@ public partial class MainWindow : Window
             _sidebarRows.Add(destination, button);
             IconStack.Children.Add(button);
         }
-        if (divider.Parent is null)
-            IconStack.Children.Add(divider);
-        UpdateDestinationSelection();
         RefreshRunningStates();
     }
 
@@ -569,8 +561,13 @@ public partial class MainWindow : Window
 
         _modalDialogOpen = true;
         // 알림 영역 지정 오버레이는 반투명이라 뒤의 앱 화면이 그대로 보여야 한다(오버레이 자체가 Topmost로 맨 위에 뜬다).
-        if (_transparentModalOverlay || _closed || !TryGetDisplayedActiveApp(out IntPtr active))
+        if (_closed || !TryGetDisplayedActiveApp(out IntPtr active))
             return;
+        if (_transparentModalOverlay)
+        {
+            WindowFinder.KeepActiveAppInFront(active, OwnHandle);
+            return;
+        }
         if (WindowFinder.ParkBehind(active, OwnHandle, Topmost))
             _appParkedForModal = true;
     }
@@ -583,7 +580,8 @@ public partial class MainWindow : Window
     private void RedirectFrameRaiseBehindActive(IntPtr lParam)
     {
         IntPtr active = _activeAppHandle;
-        if (_closed || IsModalOpen || _syncingApp || active == IntPtr.Zero || WindowState == WindowState.Minimized)
+        if (_closed || (IsModalOpen && !_transparentModalOverlay) || _syncingApp ||
+            active == IntPtr.Zero || WindowState == WindowState.Minimized)
             return;
         if (!_managedApps.TryGetValue(active, out ManagedApp? app) || !IsSameWindow(active, app) ||
             !NativeMethods.IsWindow(active) || !NativeMethods.IsWindowVisible(active) ||

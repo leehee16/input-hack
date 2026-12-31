@@ -8,7 +8,8 @@ namespace InputHack;
 public partial class MainWindow
 {
     private readonly Dictionary<Destination, Button> _sidebarRows = new();
-    private Border? _sidebarDivider;
+    private Destination? _tabOrderAnchor;
+    private Destination? _excludedOrderAnchor;
 
     // 제외 그룹 접기/펴기. 기본값은 펼침(기존 사용자 혼란 방지).
     private bool _excludedCollapsed;
@@ -22,16 +23,17 @@ public partial class MainWindow
     private bool _inSidebarLayout;
     private double _lastSidebarViewportWidth;
 
-    private void UpdateSidebarOrderAndNumbers()
+    private void UpdateSidebarOrderAndNumbers(bool centerActive = false)
     {
+        EnsureSidebarChrome();
         bool orderChanged = ArrangeSidebarChildren();
         SyncRunningLabelsToDisplay();
-        ApplyWheelLayout(centerActive: orderChanged);
+        PublishDirectKeyTargets();
+        ApplyWheelLayout(centerActive || orderChanged);
     }
 
     /// <summary>
-    /// 화면 표시 순서대로 _runningDestinations(숫자 키 1~9·0 과 Tab 전환 대상)와 번호 라벨을 다시 붙인다.
-    /// 목록 순서가 바뀐 직후에도 라벨과 실제 전환 순서가 항상 표시 순서와 같도록 한다.
+    /// 화면 순서대로 번호와 전환 대상을 갱신한다. 연속 Tab의 순환 순서는 키보드 훅에서 유지한다.
     /// </summary>
     private void SyncRunningLabelsToDisplay()
     {
@@ -53,35 +55,33 @@ public partial class MainWindow
 
     /// <summary>
     /// 현재 목적지·실행 상태·빨간 점을 기준으로 사이드바 표시 순서를 다시 계산해 자식을 배치한다.
-    /// 드래그 중이거나 10초 연속 Tab 전환 중에는 목록 순서를 고정한다(기존 규칙 유지).
+    /// 누르고 있는 버튼이나 드래그 대상이 갑자기 움직이지 않도록 조작 중에는 행 순서를 유지한다.
     /// </summary>
     private bool ArrangeSidebarChildren()
     {
-        EnsureSidebarChrome();
-        if (!CanAutoArrangeSidebar())
-        {
-            EnsureSidebarChromeAttached();
-            return false;
-        }
+        if (_draggedDestination is not null ||
+            Mouse.Captured is Button { Tag: Destination } pressed && ReferenceEquals(pressed.Parent, IconStack))
+            return ApplySidebarChildOrder(IconStack.Children.OfType<Button>()
+                .Select(button => (Destination)button.Tag).ToList());
 
         var running = _runningDestinations.ToHashSet();
         List<Destination> tabBase = OrderSidebarGroup(inTabGroup: true, running);
         List<Destination> excludedBase = OrderSidebarGroup(inTabGroup: false, running);
-        var attention = new HashSet<Destination>();
-        foreach ((Destination destination, DestinationActivity activity) in _activity)
-        {
-            if (activity.HasReply)
-                attention.Add(destination);
-        }
+        var attention = _activity.Where(pair => pair.Value.HasReply).Select(pair => pair.Key).ToHashSet();
 
-        List<Destination> ordered = SidebarWheelLayout.Arrange(tabBase, excludedBase, _active, attention);
+        if (_tabOrderAnchor is not { InTabGroup: true } || !_sidebarRows.ContainsKey(_tabOrderAnchor))
+            _tabOrderAnchor = null;
+        if (_excludedOrderAnchor is not { InTabGroup: false } || !_sidebarRows.ContainsKey(_excludedOrderAnchor))
+            _excludedOrderAnchor = null;
+        if (_active is { InTabGroup: true })
+            _tabOrderAnchor = _active;
+        else if (_active is not null)
+            _excludedOrderAnchor = _active;
+
+        List<Destination> ordered = SidebarWheelLayout.Arrange(
+            tabBase, excludedBase, _tabOrderAnchor, _excludedOrderAnchor, attention);
         return ApplySidebarChildOrder(ordered);
     }
-
-    private bool CanAutoArrangeSidebar() =>
-        _draggedDestination is null &&
-        Mouse.LeftButton != MouseButtonState.Pressed &&
-        !IsTabSequenceActive(Environment.TickCount64);
 
     private List<Destination> OrderSidebarGroup(bool inTabGroup, HashSet<Destination> running) =>
         _state.Destinations
@@ -93,22 +93,6 @@ public partial class MainWindow
 
     private bool ApplySidebarChildOrder(List<Destination> ordered)
     {
-        bool changed = false;
-        if (ordered.Count == 0)
-        {
-            if (_sidebarDivider is not null && ReferenceEquals(_sidebarDivider.Parent, IconStack))
-            {
-                IconStack.Children.Remove(_sidebarDivider);
-                changed = true;
-            }
-            if (_excludedHeader is not null && ReferenceEquals(_excludedHeader.Parent, IconStack))
-            {
-                IconStack.Children.Remove(_excludedHeader);
-                changed = true;
-            }
-            return changed;
-        }
-
         var desired = new List<UIElement>(ordered.Count + 1);
         bool headerPlaced = false;
         foreach (Destination destination in ordered)
@@ -120,10 +104,10 @@ public partial class MainWindow
             }
             desired.Add(_sidebarRows[destination]);
         }
-        if (!headerPlaced)
+        if (!headerPlaced && ordered.Count > 0)
             desired.Add(_excludedHeader!);
 
-        // 옛 구분선(Tab 전환 ↑)처럼 원하지 않는 자식을 먼저 치운다.
+        bool changed = false;
         for (int index = IconStack.Children.Count - 1; index >= 0; index--)
         {
             if (!desired.Contains(IconStack.Children[index]))
@@ -141,35 +125,6 @@ public partial class MainWindow
             changed = true;
         }
         return changed;
-    }
-
-    /// <summary>순서를 바꾸지 못하는 동안에도 옛 구분선은 치우고 제외 헤더는 제자리에 둔다.</summary>
-    private void EnsureSidebarChromeAttached()
-    {
-        if (_sidebarDivider is not null && ReferenceEquals(_sidebarDivider.Parent, IconStack))
-            IconStack.Children.Remove(_sidebarDivider);
-
-        if (_excludedHeader is null)
-            return;
-        if (_sidebarRows.Count == 0)
-        {
-            if (ReferenceEquals(_excludedHeader.Parent, IconStack))
-                IconStack.Children.Remove(_excludedHeader);
-            return;
-        }
-        if (ReferenceEquals(_excludedHeader.Parent, IconStack))
-            return;
-
-        int insertIndex = IconStack.Children.Count;
-        for (int index = 0; index < IconStack.Children.Count; index++)
-        {
-            if (IconStack.Children[index] is Button { Tag: Destination destination } && !destination.InTabGroup)
-            {
-                insertIndex = index;
-                break;
-            }
-        }
-        IconStack.Children.Insert(insertIndex, _excludedHeader);
     }
 
     private void EnsureSidebarChrome()
@@ -251,8 +206,8 @@ public partial class MainWindow
         if (_sidebarWheelHooked || SidebarScrollViewer is null)
             return;
         _sidebarWheelHooked = true;
-        SidebarScrollViewer.Loaded += (_, _) => RequestSidebarWheel(centerActive: true);
-        SidebarScrollViewer.SizeChanged += (_, _) => RequestSidebarWheel(centerActive: true);
+        SidebarScrollViewer.Loaded += (_, _) => ApplyWheelLayout(centerActive: true);
+        SidebarScrollViewer.SizeChanged += (_, _) => ApplyWheelLayout(centerActive: true);
         SidebarScrollViewer.ScrollChanged += (_, _) => OnSidebarScrollChanged();
     }
 
@@ -277,10 +232,11 @@ public partial class MainWindow
         if (_closed || PresentationSource.FromVisual(IconStack) is null)
             return;
         Button? hovered = null;
-        Point point = Mouse.GetPosition(IconStack);
-        if (point.X >= 0 && point.Y >= 0 && point.X <= IconStack.ActualWidth && point.Y <= IconStack.ActualHeight)
+        Point point = Mouse.GetPosition(SidebarScrollViewer);
+        if (point.X >= 0 && point.Y >= 0 &&
+            point.X < SidebarScrollViewer.ActualWidth && point.Y < SidebarScrollViewer.ActualHeight)
         {
-            for (DependencyObject? node = IconStack.InputHitTest(point) as DependencyObject;
+            for (DependencyObject? node = SidebarScrollViewer.InputHitTest(point) as DependencyObject;
                  node is not null; node = VisualTreeHelper.GetParent(node))
             {
                 if (node is Button { Tag: Destination } button && ReferenceEquals(button.Parent, IconStack))
@@ -303,15 +259,6 @@ public partial class MainWindow
         }
     }
 
-    private void RequestSidebarWheel(bool centerActive)
-    {
-        // Dispatcher.BeginInvoke로 미루지 않고 같은 동기 패스에서 기준점 여백·스크롤 오프셋까지
-        // 바로 적용한다. 그래야 첫 프레임이나 제외 그룹 전환 직후에 평평한 리스트가 드러나지 않는다.
-        if (_closed || _inSidebarLayout)
-            return;
-        ApplyWheelLayout(centerActive);
-    }
-
     private void OnSidebarScrollChanged()
     {
         if (_inSidebarLayout)
@@ -321,16 +268,15 @@ public partial class MainWindow
         double viewportWidth = SidebarScrollViewer.ViewportWidth;
         if (Math.Abs(viewportWidth - _lastSidebarViewportWidth) <= 0.5)
             return;
-        _lastSidebarViewportWidth = viewportWidth;
         ApplyWheelLayout(centerActive: false);
     }
 
     private void ToggleExcludedGroup()
     {
-        // 현재 탭이 제외 그룹에 있으면 그 탭이 숨지 않도록 접지 않는다.
-        if (!_excludedCollapsed && _active is { InTabGroup: false })
+        bool collapsed = SidebarWheelLayout.ResolveExcludedCollapsed(!_excludedCollapsed, _active);
+        if (_excludedCollapsed == collapsed)
             return;
-        _excludedCollapsed = !_excludedCollapsed;
+        _excludedCollapsed = collapsed;
         ApplyWheelLayout(centerActive: true);
     }
 
@@ -367,52 +313,38 @@ public partial class MainWindow
     /// </summary>
     private void ApplyWheelLayout(bool centerActive)
     {
-        if (_inSidebarLayout)
+        if (_closed || _inSidebarLayout)
             return;
-        EnsureSidebarChrome();
 
-        if (_excludedHeader is not null && _sidebarRows.Count > 0 &&
-            !ReferenceEquals(_excludedHeader.Parent, IconStack) && CanAutoArrangeSidebar())
-        {
-            ArrangeSidebarChildren();
-        }
+        _excludedCollapsed = SidebarWheelLayout.ResolveExcludedCollapsed(_excludedCollapsed, _active);
         UpdateExcludedHeader();
 
         var buttons = new List<Button>();
-        var inTabGroup = new List<bool>();
-        int activeIndex = -1;
+        var destinations = new List<Destination>();
+        bool changed = false;
         foreach (Button button in IconStack.Children.OfType<Button>())
         {
             if (button.Tag is not Destination destination)
                 continue;
-            if (ReferenceEquals(destination, _active))
-                activeIndex = buttons.Count;
-            buttons.Add(button);
-            inTabGroup.Add(destination.InTabGroup);
-        }
-
-        bool changed = false;
-        foreach (Button button in buttons)
-        {
-            var destination = (Destination)button.Tag;
-            Visibility visibility = destination.InTabGroup || !_excludedCollapsed
+            Visibility visibility = SidebarWheelLayout.IsVisible(destination, _excludedCollapsed)
                 ? Visibility.Visible : Visibility.Collapsed;
             if (button.Visibility != visibility)
             {
                 button.Visibility = visibility;
                 changed = true;
             }
+            if (visibility == Visibility.Visible)
+            {
+                buttons.Add(button);
+                destinations.Add(destination);
+            }
         }
 
-        double viewportWidth = SidebarScrollViewer.ViewportWidth;
-        _lastSidebarViewportWidth = viewportWidth;
-        double rowWidth = viewportWidth > 1 ? Math.Max(80, Math.Floor(viewportWidth)) : 0;
-
-        int focusIndex = SidebarWheelLayout.ResolveFocusIndex(inTabGroup, activeIndex);
+        int focusIndex = SidebarWheelLayout.ResolveFocusIndex(destinations, _active);
         for (int index = 0; index < buttons.Count; index++)
         {
             Button button = buttons[index];
-            int distance = focusIndex < 0 ? 0 : Math.Abs(index - focusIndex);
+            int distance = Math.Abs(index - focusIndex);
             SidebarWheelLayout.WheelLook look = SidebarWheelLayout.LookForDistance(distance);
             if (button.LayoutTransform is not ScaleTransform scale)
             {
@@ -431,12 +363,8 @@ public partial class MainWindow
                 button.Opacity = look.Opacity;
                 changed = true;
             }
-            if (rowWidth > 0 && (double.IsNaN(button.Width) || Math.Abs(button.Width - rowWidth) > 0.5))
-            {
-                button.Width = rowWidth;
-                changed = true;
-            }
         }
+        changed |= UpdateSidebarRowWidths(buttons);
 
         if (!changed && !centerActive)
         {
@@ -447,47 +375,46 @@ public partial class MainWindow
         _inSidebarLayout = true;
         try
         {
+            Button? focusButton = focusIndex >= 0 ? buttons[focusIndex] : null;
             SidebarScrollViewer.UpdateLayout();
-            SyncSidebarScrollCore();
+            SyncSidebarScrollCore(focusButton);
+            // 그룹을 접거나 펼쳐 스크롤바가 바뀌면 같은 배치에서 행 너비도 다시 맞춘다.
+            if (UpdateSidebarRowWidths(buttons))
+            {
+                SidebarScrollViewer.UpdateLayout();
+                SyncSidebarScrollCore(focusButton);
+            }
         }
         finally
         {
             _inSidebarLayout = false;
         }
-        // 스크롤바 표시 여부로 뷰포트 폭이 바뀌었을 수 있으니 기준 폭을 최신값으로 맞춰 둔다.
-        _lastSidebarViewportWidth = SidebarScrollViewer.ViewportWidth;
         // 목록이 새 순서·스크롤 위치로 바뀐 뒤 포인터 아래 항목을 다시 찾아 hover 배경을 맞춘다.
         RefreshSidebarHover();
     }
 
-    /// <summary>
-    /// 휠 중심으로 삼을 버튼. 현재 탭이 보이면 그 버튼, 없으면 Tab 전환 그룹의 마지막 보이는 항목,
-    /// 그것도 없으면 마지막 보이는 항목이다.
-    /// </summary>
-    private Button? FindWheelFocusButton()
+    private bool UpdateSidebarRowWidths(List<Button> buttons)
     {
-        if (_active is not null && _sidebarRows.TryGetValue(_active, out Button? activeButton) &&
-            activeButton.Visibility == Visibility.Visible && ReferenceEquals(activeButton.Parent, IconStack))
-            return activeButton;
+        _lastSidebarViewportWidth = SidebarScrollViewer.ViewportWidth;
+        if (!(_lastSidebarViewportWidth > 1))
+            return false;
 
-        Button? lastTabButton = null;
-        Button? lastVisibleButton = null;
-        foreach (Button button in IconStack.Children.OfType<Button>())
+        double width = Math.Max(80, Math.Floor(_lastSidebarViewportWidth));
+        bool changed = false;
+        foreach (Button button in buttons)
         {
-            if (button.Tag is not Destination destination || button.Visibility != Visibility.Visible)
+            if (!double.IsNaN(button.Width) && Math.Abs(button.Width - width) <= 0.5)
                 continue;
-            lastVisibleButton = button;
-            if (destination.InTabGroup)
-                lastTabButton = button;
+            button.Width = width;
+            changed = true;
         }
-        return lastTabButton ?? lastVisibleButton;
+        return changed;
     }
 
     /// <summary>호출자가 _inSidebarLayout을 잡은 상태에서만 부른다.</summary>
-    private void SyncSidebarScrollCore()
+    private void SyncSidebarScrollCore(Button? focusButton)
     {
-        Button? focusButton = FindWheelFocusButton();
-        if (focusButton is null || !ReferenceEquals(focusButton.Parent, IconStack))
+        if (focusButton is null)
         {
             if (Math.Abs(IconStack.Margin.Top) > 0.5 || Math.Abs(IconStack.Margin.Bottom) > 0.5)
             {
@@ -503,7 +430,6 @@ public partial class MainWindow
         if (!(viewportHeight > 1))
             return;
 
-        IconStack.UpdateLayout();
         Rect bounds = focusButton.TransformToAncestor(IconStack)
             .TransformBounds(new Rect(0, 0, focusButton.ActualWidth, focusButton.ActualHeight));
         double totalHeight = IconStack.ActualHeight;

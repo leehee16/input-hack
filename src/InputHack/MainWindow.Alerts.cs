@@ -85,13 +85,16 @@ public partial class MainWindow
         if (bounds.Width < 2 || bounds.Height < 2)
             return;
 
-        var dialog = new RegionSelectWindow(destination.DisplayName, destination.AlertRegion, bounds)
-        {
-            Owner = this,
-        };
-        // 반투명 오버레이는 뒤의 앱 화면이 그대로 보여야 하므로, 모달 동안 앱 창을 액자 뒤로 내리지 않는다.
+        var dialog = new RegionSelectWindow(destination.DisplayName, destination.AlertRegion, bounds);
+        if (destination.IsWeb)
+            dialog.Owner = this;
+        else if (!TryGetDisplayedActiveApp(out _))
+            return;
+
+        // 앱 선택 창에 액자를 소유자로 지정하면 오버레이를 활성화할 때 액자도 앞으로 올라올 수 있다.
+        // ShowDialog는 소유자 없이도 액자를 비활성화한다. 위치와 최상단 순서는 오버레이가 직접 정한다.
         bool accepted;
-        _transparentModalOverlay = true;
+        _transparentModalOverlay = !destination.IsWeb;
         try
         {
             accepted = dialog.ShowDialog() == true;
@@ -99,8 +102,10 @@ public partial class MainWindow
         finally
         {
             _transparentModalOverlay = false;
+            if (!_closed && !destination.IsWeb && TryGetDisplayedActiveApp(out IntPtr active))
+                WindowFinder.KeepActiveAppInFront(active, OwnHandle);
         }
-        if (!accepted)
+        if (!accepted || _closed || !_state.Destinations.Contains(destination))
             return;
 
         if (dialog.RegionRemoved)

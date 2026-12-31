@@ -152,9 +152,15 @@ public partial class MainWindow
     /// </summary>
     private void EnforceParkedApps()
     {
-        // 모달 대화상자가 떠 있는 동안에는 앱 창을 액자 앞으로 되돌리거나 z-order을 조정하지 않는다.
-        if (_closed || _syncingApp || _syncingTiles || IsModalOpen || WindowState == WindowState.Minimized)
+        if (_closed || _syncingApp || _syncingTiles || WindowState == WindowState.Minimized)
             return;
+        if (IsModalOpen)
+        {
+            // 반투명 오버레이 밑에서는 현재 앱 창을 유지하고, 다른 앱 창의 순서나 포커스는 건드리지 않는다.
+            if (_transparentModalOverlay && TryGetDisplayedActiveApp(out IntPtr displayed))
+                WindowFinder.KeepActiveAppInFront(displayed, OwnHandle);
+            return;
+        }
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
             if (handle == _activeAppHandle || !IsSameWindow(handle, app))

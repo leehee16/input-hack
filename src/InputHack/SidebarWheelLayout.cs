@@ -62,140 +62,67 @@ public static class SidebarWheelLayout
     /// 없으면(초기 로딩 등) Tab 전환 그룹의 마지막 항목, 그것도 없으면 목록의 마지막 항목이다.
     /// 목록이 비어 있으면 -1.
     /// </summary>
-    public static int ResolveFocusIndex(IReadOnlyList<bool> inTabGroup, int activeIndex)
+    public static int ResolveFocusIndex(IReadOnlyList<Destination> visibleRows, Destination? active)
     {
-        if (inTabGroup.Count == 0)
-            return -1;
-        if (activeIndex >= 0 && activeIndex < inTabGroup.Count)
-            return activeIndex;
-        for (int index = inTabGroup.Count - 1; index >= 0; index--)
+        int lastTabIndex = -1;
+        for (int index = 0; index < visibleRows.Count; index++)
         {
-            if (inTabGroup[index])
+            Destination destination = visibleRows[index];
+            if (ReferenceEquals(destination, active))
                 return index;
+            if (destination.InTabGroup)
+                lastTabIndex = index;
         }
-        return inTabGroup.Count - 1;
+        return lastTabIndex >= 0 ? lastTabIndex : visibleRows.Count - 1;
     }
 
+    public static bool IsVisible(Destination destination, bool excludedCollapsed) =>
+        destination.InTabGroup || !excludedCollapsed;
+
+    public static bool ResolveExcludedCollapsed(bool requested, Destination? active) =>
+        requested && active is not { InTabGroup: false };
+
     /// <summary>
-    /// 사이드바에 표시할 목적지 순서를 정한다.
-    /// <list type="bullet">
-    /// <item>Tab 전환 그룹(<paramref name="tabBase"/>)은 항상 제외 그룹(<paramref name="excludedBase"/>)보다
-    /// 위에 온다.</item>
-    /// <item>현재 탭(<paramref name="active"/>)이 속한 그룹은 active를 뒤에서 두 번째 칸(기준점)에 두고,
-    /// 방금 전까지 보던 탭(baseOrder에서 가장 뒤 — 즉 <c>LastViewed</c>가 가장 최신인 다른 항목)을
-    /// 그룹 맨 아래(마지막 칸)에 둔다. 오래 안 본 항목은 그 위쪽으로 쌓인다.</item>
-    /// <item>빨간 점이 켜진 항목(<paramref name="attention"/>)은 active 바로 위(-1)부터 한 칸씩 위로(-2, -3…)
-    /// 우선 배치하고, 나머지는 원래 정렬 순서를 지켜 남은 자리를 위에서 아래로 채운다.</item>
-    /// <item>active가 없거나 목록에 없으면 두 그룹의 기본 정렬 순서를 그대로 쓴다.</item>
-    /// </list>
+    /// 각 그룹에서 마지막으로 선택한 탭을 맨 아래에 두고, 알림이 있는 탭을 그 바로 위로 모은다.
+    /// 기준 탭이 없는 그룹은 기본 순서를 유지한다. Tab 전환 그룹은 항상 제외 그룹보다 위에 온다.
     /// </summary>
     public static List<Destination> Arrange(
         IReadOnlyList<Destination> tabBase,
         IReadOnlyList<Destination> excludedBase,
-        Destination? active,
+        Destination? tabAnchor,
+        Destination? excludedAnchor,
         IReadOnlySet<Destination>? attention = null)
     {
         var result = new List<Destination>(tabBase.Count + excludedBase.Count);
-        if (active is not null && ContainsReference(tabBase, active))
-        {
-            result.AddRange(ArrangeActiveGroup(tabBase, active, attention));
-            result.AddRange(excludedBase);
-        }
-        else if (active is not null && ContainsReference(excludedBase, active))
-        {
-            result.AddRange(tabBase);
-            result.AddRange(ArrangeActiveGroup(excludedBase, active, attention));
-        }
-        else
-        {
-            result.AddRange(tabBase);
-            result.AddRange(excludedBase);
-        }
+        AppendGroup(result, tabBase, tabAnchor, attention);
+        AppendGroup(result, excludedBase, excludedAnchor, attention);
         return result;
     }
 
-    private static bool ContainsReference(IReadOnlyList<Destination> items, Destination target)
+    private static void AppendGroup(List<Destination> result, IReadOnlyList<Destination> baseOrder,
+        Destination? anchor, IReadOnlySet<Destination>? attention)
     {
-        for (int i = 0; i < items.Count; i++)
-            if (ReferenceEquals(items[i], target))
-                return true;
-        return false;
-    }
+        if (anchor is null || !baseOrder.Contains(anchor))
+        {
+            result.AddRange(baseOrder);
+            return;
+        }
 
-    private static List<Destination> ArrangeActiveGroup(
-        IReadOnlyList<Destination> baseOrder, Destination active, IReadOnlySet<Destination>? attention)
-    {
-        int count = baseOrder.Count;
-        if (count <= 1)
-            return baseOrder.ToList();
-
-        // 현재 탭은 뒤에서 두 번째 칸(기준점)에 두고, 그 아래 마지막 칸에 방금 전까지 보던 탭을 둔다.
-        // 그러면 현재 탭이 기준점(72%)에 100% 크기로 있고, 방금 본 탭이 그 아래 맨 끝에 온다.
-        int anchor = count - 2;
-        var result = new Destination?[count];
-        result[anchor] = active;
-
-        var attentionItems = new List<Destination>();
-        var normalItems = new List<Destination>();
         foreach (Destination item in baseOrder)
         {
-            if (ReferenceEquals(item, active))
-                continue;
-            if (attention is not null && attention.Contains(item))
-                attentionItems.Add(item);
-            else
-                normalItems.Add(item);
+            if (!ReferenceEquals(item, anchor) && attention?.Contains(item) != true)
+                result.Add(item);
         }
-
-        // 그룹 맨 아래(마지막 칸)는 방금 본 탭 — baseOrder에서 가장 뒤(LastViewed 최신)에 있는 항목이다.
-        // 빨간 점 항목은 현재 탭 위로 우선 배치하므로, 아래 칸은 빨간 점이 아닌 항목 중 가장 최신으로 고른다.
-        Destination bottom;
-        if (normalItems.Count > 0)
+        // 기본 순서의 첫 알림이 기준 탭과 가장 가까운 자리에 오도록 거꾸로 추가한다.
+        if (attention is not null)
         {
-            bottom = normalItems[^1];
-            normalItems.RemoveAt(normalItems.Count - 1);
-        }
-        else
-        {
-            bottom = attentionItems[^1];
-            attentionItems.RemoveAt(attentionItems.Count - 1);
-        }
-        result[count - 1] = bottom;
-
-        // 기준점 바로 위(-1)부터 한 칸씩 위로(-2, -3, …) 빨간 점 항목을 우선 채운다.
-        int placedAttention = 0;
-        for (int index = 0; index < attentionItems.Count && anchor - 1 - index >= 0; index++)
-        {
-            result[anchor - 1 - index] = attentionItems[index];
-            placedAttention = index + 1;
-        }
-
-        // 남은 항목은 원래 정렬 순서를 지켜 빈자리를 위에서 아래로 채운다.
-        var remaining = new List<Destination>(count);
-        foreach (Destination item in baseOrder)
-        {
-            if (ReferenceEquals(item, active) || ReferenceEquals(item, bottom))
-                continue;
-            if (attention is not null && attention.Contains(item))
+            for (int index = baseOrder.Count - 1; index >= 0; index--)
             {
-                int attentionIndex = attentionItems.IndexOf(item);
-                if (attentionIndex >= 0 && attentionIndex < placedAttention)
-                    continue;
+                Destination item = baseOrder[index];
+                if (!ReferenceEquals(item, anchor) && attention.Contains(item))
+                    result.Add(item);
             }
-            remaining.Add(item);
         }
-
-        int remainingIndex = 0;
-        for (int index = 0; index < anchor; index++)
-        {
-            if (result[index] is not null)
-                continue;
-            result[index] = remaining[remainingIndex++];
-        }
-
-        var ordered = new List<Destination>(count);
-        foreach (Destination? item in result)
-            ordered.Add(item!);
-        return ordered;
+        result.Add(anchor);
     }
 }
