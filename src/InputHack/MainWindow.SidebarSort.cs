@@ -9,6 +9,8 @@ public partial class MainWindow
 {
     private readonly Dictionary<Destination, Button> _sidebarRows = new();
     private Destination? _orderAnchor;
+    /// <summary>순환 대상 아래에 한 개만 놓는 얇은 1px 가로 구분선.</summary>
+    private Border? _cycleSeparator;
 
     /// <summary>지금 실행 중인 목적지. 매 갱신 때 화면 표시 순서대로 다시 채운다(다음/이전 단축키의 후보).</summary>
     private readonly List<Destination> _runningDestinations = new();
@@ -57,9 +59,12 @@ public partial class MainWindow
         var running = _runningDestinations.ToHashSet();
         List<Destination> baseOrder = OrderSidebar(running);
 
-        if (_orderAnchor is null || !_sidebarRows.ContainsKey(_orderAnchor))
+        // 기준점은 순환 대상(InCycle) 탭에만 적용한다. 구분선 아래 탭을 보고 있어도 위쪽 순서와
+        // 기준점을 건드리지 않는다.
+        if (_orderAnchor is not null &&
+            (!_orderAnchor.InCycle || !_sidebarRows.ContainsKey(_orderAnchor)))
             _orderAnchor = null;
-        if (_active is not null && _sidebarRows.ContainsKey(_active))
+        if (_active is not null && _active.InCycle && _sidebarRows.ContainsKey(_active))
             _orderAnchor = _active;
 
         List<Destination> ordered = SidebarWheelLayout.Arrange(baseOrder, _orderAnchor);
@@ -78,9 +83,14 @@ public partial class MainWindow
 
     private bool ApplySidebarChildOrder(List<Destination> ordered)
     {
-        var desired = new List<UIElement>(ordered.Count);
-        foreach (Destination destination in ordered)
-            desired.Add(_sidebarRows[destination]);
+        var desired = new List<UIElement>(ordered.Count + 1);
+        int separatorIndex = SidebarWheelLayout.SeparatorIndex(ordered);
+        for (int index = 0; index < ordered.Count; index++)
+        {
+            if (index == separatorIndex)
+                desired.Add(GetCycleSeparator());
+            desired.Add(_sidebarRows[ordered[index]]);
+        }
 
         bool changed = false;
         for (int index = IconStack.Children.Count - 1; index >= 0; index--)
@@ -100,6 +110,20 @@ public partial class MainWindow
             changed = true;
         }
         return changed;
+    }
+
+    /// <summary>순환 대상과 순환에서 뺀 항목 사이에 놓는 얇은 1px 가로 구분선. 글자·클릭·접기는 없다.</summary>
+    private Border GetCycleSeparator()
+    {
+        _cycleSeparator ??= new Border
+        {
+            Height = 1,
+            Margin = new Thickness(10, 7, 10, 8),
+            Background = (Brush)FindResource("EdgeBrush"),
+            IsHitTestVisible = false,
+            SnapsToDevicePixels = true,
+        };
+        return _cycleSeparator;
     }
 
     private void EnsureSidebarHooks()

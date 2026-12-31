@@ -117,4 +117,44 @@ public sealed class DestinationCycleTests
         // 이전(가장 최근)은 기록 있는 탭 중 가장 최근을 고른다.
         Assert.Same(b, DestinationCycle.NextTarget([unread, a, b], a, -1, lastViewed));
     }
+
+    [Fact]
+    public void NextTarget_SkipsExcludedTabs()
+    {
+        // InCycle == false 탭은 실행 중이고 가장 오래 안 봤어도 다음/이전 후보에서 빠진다.
+        Destination a = D("A"), b = D("B"), excluded = D("Excluded");
+        excluded.InCycle = false;
+        var lastViewed = new Dictionary<Destination, long> { [a] = 300, [b] = 100, [excluded] = 1 };
+        Assert.Same(b, DestinationCycle.NextTarget([a, b, excluded], a, 1, lastViewed));
+        Assert.Same(a, DestinationCycle.NextTarget([a, b, excluded], b, -1, lastViewed));
+    }
+
+    [Fact]
+    public void NextTarget_FromExcludedTab_MovesToCycleTargets()
+    {
+        // 구분선 아래 탭을 보고 있다가 다음을 누르면 순환 대상 중 가장 오래된 탭,
+        // 이전을 누르면 순환 대상 중 방금 보던(가장 최근) 탭으로 간다.
+        Destination a = D("A"), b = D("B"), c = D("C"), excluded = D("Excluded");
+        excluded.InCycle = false;
+        var lastViewed = new Dictionary<Destination, long>
+        {
+            [a] = 300,
+            [b] = 200,
+            [c] = 100,
+            [excluded] = 400,
+        };
+        IReadOnlyList<Destination> display = DisplayOrder([a, b, c, excluded], excluded, lastViewed);
+        Assert.Same(c, DestinationCycle.NextTarget(display, excluded, 1, lastViewed));
+        Assert.Same(a, DestinationCycle.NextTarget(display, excluded, -1, lastViewed));
+    }
+
+    [Fact]
+    public void NextTarget_OnlyExcludedTargets_ReturnsNull()
+    {
+        Destination x = D("X"), y = D("Y");
+        x.InCycle = false;
+        y.InCycle = false;
+        Assert.Null(DestinationCycle.NextTarget([x, y], x, 1, new Dictionary<Destination, long>()));
+        Assert.Null(DestinationCycle.NextTarget([x, y], x, -1, new Dictionary<Destination, long>()));
+    }
 }

@@ -218,11 +218,24 @@ public partial class MainWindow
         SaveState();
         _pollTimer.Stop();
         _updateTimer.Stop();
+        // Update.exe와 그 자식 프로세스가 설치 폴더를 작업 디렉터리로 물려받지 않게 먼저 옮긴다.
+        try
+        {
+            string safe = ProcessStartDirectory.FallbackWorkingDirectory();
+            if (safe.Length > 0 &&
+                !string.Equals(safe, Environment.CurrentDirectory, StringComparison.OrdinalIgnoreCase))
+                Environment.CurrentDirectory = safe;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // 정리를 계속한다.
+        }
         foreach (IntPtr handle in _managedApps.Keys.ToArray())
             RestoreApp(handle);
         foreach ((Destination destination, WebView2 view) in _webViews.ToArray())
             DisposeWebView(destination, view);
         DisposeDestinationShortcuts();
+        // WebView2 자식 프로세스와 열린 파일 핸들이 빠지기를 잠시 기다린다.
         await Task.Delay(500);
     }
 }

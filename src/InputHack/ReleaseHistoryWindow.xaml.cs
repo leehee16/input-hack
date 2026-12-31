@@ -110,7 +110,11 @@ public partial class ReleaseHistoryWindow : Window
             return;
         try
         {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = ProcessStartDirectory.FallbackWorkingDirectory(),
+            });
         }
         catch
         {

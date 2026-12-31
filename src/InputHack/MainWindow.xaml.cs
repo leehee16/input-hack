@@ -295,7 +295,8 @@ public partial class MainWindow : Window
                     RebuildIcons();
                 }
             };
-            browser.FaviconChanged += (_, _) => UpdateFavicon(destination, webView);
+            browser.FaviconChanged += (_, _) => _ = UpdateFaviconAsync(destination, webView, allowFallback: true);
+            browser.NavigationCompleted += (_, _) => _ = UpdateFaviconAsync(destination, webView, allowFallback: false);
             TrackWebAlerts(destination, webView, browser);
             await browser.AddScriptToExecuteOnDocumentCreatedAsync(
                 WebInputMemoryScript + "\n" + WebReplyObserverScript).WaitAsync(initializationTimeout);
@@ -346,12 +347,6 @@ public partial class MainWindow : Window
         SetDestinationAttention(destination, false);
     }
 
-    private void UpdateFavicon(Destination destination, WebView2 webView)
-    {
-        if (destination.CustomIconPng is null && _iconImages.TryGetValue(destination, out Image? image))
-            image.Source = GetFavicon(GetWebCore(webView)?.FaviconUri);
-    }
-
     private static string HostOf(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ? uri.Host : url;
 
@@ -381,7 +376,13 @@ public partial class MainWindow : Window
             try
             {
                 using Process? process = Process.Start(
-                    new ProcessStartInfo(destination.ExePath, destination.Arguments) { UseShellExecute = true });
+                    new ProcessStartInfo(destination.ExePath, destination.Arguments)
+                    {
+                        UseShellExecute = true,
+                        // 자식 앱이 설치 폴더(%LOCALAPPDATA%\TabWindow)를 작업 디렉터리로 물려받아 잡으면
+                        // Velopack 업데이트가 그 폴더를 바꾸지 못한다.
+                        WorkingDirectory = ProcessStartDirectory.WorkingDirectoryFor(destination.ExePath),
+                    });
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
@@ -765,6 +766,7 @@ public partial class MainWindow : Window
             RestoreApp(handle);
         _state.Destinations.Remove(destination);
         _activity.Remove(destination);
+        DeleteCachedFavicon(destination);
         SaveState();
         RebuildIcons();
     }
