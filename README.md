@@ -54,8 +54,9 @@
   우클릭 메뉴에서 **알림 영역 변경…**, **알림 영역 해제**, **알림 켜기/끄기**, **알림 방식**, **알림 감도**를 바꿀 수 있고,
   알림 영역이 있는 목적지는 아이콘 툴팁에 "알림 영역 지정됨"과 켜짐/꺼짐·방식·감도가 표시된다.
   옛 `destinations.json`에 `AlertRegion`이 없어도 오류 없이 “영역 없음·꺼짐”으로 읽히고, 범위 밖 좌표·0 이하 크기는 로드 때 지운다.
-- **알림 감시**: 알림 영역이 있고 **켜짐**인 목적지는 1초마다 그 ROI만 샘플링해 이전 프레임과 비교하고,
+- **알림 감시**: 알림 영역이 있고 **켜짐**인 목적지는 ROI를 샘플링해 이전 프레임과 비교하고,
   `AlertStateMachine`(기본: 변화 2.5% 이상이 3회 연속이면 Busy, 마지막 변화 뒤 4초 동안 조용하면 Settled)로 판정한다.
+  앱 창은 1초 간격으로 확인한다. 웹 탭은 조용할 때 약 2.5초, 변화가 감지되거나 Busy 상태일 때 약 1초 간격으로 확인하며, 여러 탭의 캡처는 순번을 돌려 분산한다.
   - **정지하면 알림(Settled, 기본)**: 움직임이 멈추면 빨간 점을 켠다.
   - **변화가 생기면 알림(Changed)**: 변화가 잡히면 빨간 점을 켠다(4초 쿨다운).
   - **알림 감도**는 목적지(탭)마다 `알림 감도` 서브메뉴에서 고른다.
@@ -89,7 +90,7 @@
   `Tab`과 `Shift+Tab`은 `Tab 전환` 그룹에 있는 실행 중인 목적지만 순환한다.
   10초 이상 Tab으로 전환하지 않다가 다시 누르면 그룹 맨 위에서 시작한다. 연속 전환 중에는 순서를 유지한다.
   목적지를 다른 그룹의 목적지나 `제외` 헤더로 끌어 놓거나 오른쪽 클릭 메뉴에서 Tab 전환 그룹을 바꿀 수 있다.
-  켜면 입력칸·터미널에서도 숫자·Tab을 전환에 먼저 가로챈다(입력칸 포커스 중 예외 처리는 후속 범위).
+  웹 입력칸이나 앱의 텍스트 입력란에 포커스가 있으면 숫자 키와 `Tab`·`Shift+Tab`은 해당 입력란에 전달된다.
 - **사이드바 하단 기준점(휠)**: 현재 탭을 사이드바 세로 **72% 지점**(중앙보다 아래)에 100% 크기로 두고, 기준점에서 멀어질수록 단계적으로 작고 흐리게 표시한다
   (d=1 → 92%·불투명도 0.94, d=2 → 85%·0.84, d≥3 → 78%·0.72). 마우스 hover로는 재정렬·확대하지 않고,
   탭 전환·키보드 이동·목록 변경 때만 기준점과 배율을 다시 맞춘다.
@@ -133,11 +134,11 @@
   오버레이 창(`RegionSelectWindow`)은 `GetPhysicalTileBounds`로 얻은 액자 안 표시 영역(물리 픽셀, `FrameScalePercent` 반영)에
   `SetWindowPos`로 정확히 맞춰 열리고, 캔버스 안에서 드래그한 픽셀 사각형을 그 영역 크기로 나눠 0~1로 정규화한다.
 - 프레임 샘플러(`MainWindow.AlertSampling.cs`, `WindowFrameCapturer.cs`, `WatchRoiMapper.cs`):
-  `_pollTimer`(1초) 틱에서 `SampleAlertRegions()`를 불러 목적지별로 캡처 → ROI 픽셀(BGRA8) → `PixelChangeTracker`(변화율) → `AlertStateMachine` 순으로 넣는다.
+  `_pollTimer`(1초)는 감시 대상을 갱신하고 앱 창을 샘플링한다. 웹 탭은 별도 타이머로 분산한다. 캡처한 ROI 픽셀(BGRA8)은 `PixelChangeTracker`(변화율), `AlertStateMachine` 순으로 전달한다.
   정규화 ROI를 캡처 픽셀로 바꾸는 계산은 `WatchRoiMapper.TryMap`(순수 함수, 단위 테스트 있음)이 한다.
   - **웹 목적지(WebView2)**: 보이는 탭은 `CoreWebView2.CapturePreviewAsync(Png, stream)`로 받아 PNG를 `BitmapDecoder`(Bgra32)로 디코딩해 ROI만 자른다.
     다른 탭 뒤에 숨겨진(collapsed) WebView2는 `CapturePreviewAsync`의 완료 콜백이 오지 않는 알려진 문제(WebView2Feedback #579)가 있어
-    대신 DevTools `Page.captureScreenshot`(`{"format":"png"}`)으로 렌더링 표면의 PNG를 받는다. 두 경로 모두 2초 시간 제한을 둔다.
+    대신 DevTools `Page.getLayoutMetrics`에서 현재 뷰포트를 구하고, `Page.captureScreenshot`의 `clip`으로 ROI PNG만 받는다. 클립을 사용할 수 없으면 전체 뷰포트를 캡처한 뒤 ROI를 자른다.
   - **앱 목적지**: `Windows.Graphics.Capture`(D3D11 프레임 풀) 대신 `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` + GDI(`GetDIBits`)로 창 전체를 그려 ROI만 잘라낸다.
     WGC는 WinRT/D3D11 interop과 TFM(`net11.0-windows10.0.19041.0`) 변경이 필요하고, 프레임 표면에서 픽셀을 읽는 COM 코드가 커서 깨질 위험이 컸다.
     `PrintWindow`는 외부 패키지·TFM 변경 없이 Win32 P/Invoke만으로 컴파일되고, 액자 뒤(z-order)에 가린 창도 자기 창을 그려 내용이 살아 있다.
@@ -150,7 +151,7 @@ src/InputHack/
   App.xaml / App.xaml.cs
   MainWindow.xaml / .xaml.cs   아이콘 줄 + 액자, 등록/실행/상태 표시
   MainWindow.Alerts.cs         알림 영역(ROI) 우클릭 메뉴·오버레이 연결·저장
-  MainWindow.AlertSampling.cs  1초 프레임 샘플링·판정기 연결·빨간 점 트리거
+  MainWindow.AlertSampling.cs  프레임 샘플링 일정·판정기 연결·빨간 점 트리거
   WatchRoiMapper.cs            정규화 ROI → 캡처 픽셀 사각형 계산(순수 함수)
   WindowFrameCapturer.cs       앱 창 캡처(PrintWindow + GetDIBits)
   RegisterWindow.xaml / .xaml.cs  열린 창 목록에서 등록
@@ -205,4 +206,4 @@ GitHub에 `v0.1.0` 같은 버전 태그를 푸시하면 Windows 설치 파일이
   - 최소화·숨김 상태의 앱 창과 액자가 최소화된 동안은 감시하지 않는다(그리는 창이 없어 캡처할 수 없음).
   - 앱 창은 `PrintWindow`로 캡처하므로, 화면에 그리기를 거부하는 앱(일부 UWP·보호된 콘텐츠·관리자 권한 앱 등)은 검은 화면으로 보여 알림이 켜지지 않는다.
   - 숨긴 웹 탭은 DevTools `Page.captureScreenshot`으로 캡처하며, 한 번도 연 적 없어 WebView2가 만들어지지 않은 웹 목적지는 실행 중이 아니라 감시 대상이 아니다.
-  - 1초에 한 번, ROI 픽셀만 비교하므로 1초 안에 끝나고 사라지는 깜빡임은 놓칠 수 있다.
+  - 샘플 사이에 시작하고 끝나는 짧은 깜빡임은 놓칠 수 있다.

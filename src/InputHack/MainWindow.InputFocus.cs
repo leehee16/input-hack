@@ -17,6 +17,25 @@ public partial class MainWindow
             if (canFocus(editor)) lastInput = editor;
           }, true);
 
+          const directKeyFields = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=password], input[type=number], input[type=date], input[type=time], input[type=month], input[type=week], input[type=datetime-local]';
+          let editorFocused = false;
+          const reportEditorFocus = () => {
+            let field = document.activeElement;
+            while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+            const focused = document.hasFocus() && !!field && (field.isContentEditable ||
+              (field.matches(directKeyFields) && !field.matches(':disabled')));
+            if (focused === editorFocused) return;
+            editorFocused = focused;
+            window.chrome?.webview?.postMessage(focused ? 'InputHack.editorFocus:1' : 'InputHack.editorFocus:0');
+          };
+          const scheduleFocusReport = () => queueMicrotask(reportEditorFocus);
+          document.addEventListener('focusin', scheduleFocusReport, true);
+          document.addEventListener('focusout', scheduleFocusReport, true);
+          window.addEventListener('focus', scheduleFocusReport);
+          window.addEventListener('blur', scheduleFocusReport);
+          window.addEventListener('pageshow', scheduleFocusReport);
+          reportEditorFocus();
+
           window[Symbol.for('InputHack.focusEditor')] = () => {
             if (!document.hasFocus()) return;
             const current = document.activeElement;

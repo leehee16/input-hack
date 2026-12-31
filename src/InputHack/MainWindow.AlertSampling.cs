@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -13,8 +14,14 @@ public partial class MainWindow
 {
     /// <summary>캡처 한 번이 이보다 오래 걸리면 그 주기는 건너뛴다(숨긴 WebView2에서 완료가 안 오는 경우 대비).</summary>
     private static readonly TimeSpan AlertCaptureTimeout = TimeSpan.FromSeconds(2);
+    private const int IdleWebSampleIntervalMs = 2500;
+    private const int BusyWebSampleIntervalMs = 1000;
 
     private readonly Dictionary<Destination, AlertSampler> _alertSamplers = new();
+    private readonly List<Destination> _webAlertTargets = new();
+    private readonly HashSet<Destination> _webCapturesInFlight = new();
+    private DispatcherTimer? _webAlertTimer;
+    private int _nextWebAlertTarget;
 
     /// <summary>
     /// 목적지 하나의 알림 감시 상태. 모두 UI 스레드에서만 만진다.
@@ -30,10 +37,13 @@ public partial class MainWindow
         public int Version { get; set; }
         public int RoiWidth { get; set; }
         public int RoiHeight { get; set; }
+        public long LastWebSampleStartedAt { get; set; }
+        public int WebSampleIntervalMs { get; set; } = IdleWebSampleIntervalMs;
+        public bool LastWebCaptureClipped { get; set; }
     }
 
     /// <summary>
-    /// 1초 확인 때마다 알림 영역이 켜진 목적지의 ROI를 샘플링해 판정기에 넣는다.
+    /// 1초마다 감시 대상을 갱신하고 앱 창을 샘플링한다. 웹 탭은 별도 타이머로 분산한다.
     /// 보고 있는 목적지, 꺼진 목적지, 영역 없는 목적지, 최소화된 창·호스트는 건너뛴다.
     /// </summary>
     private void SampleAlertRegions()
@@ -46,6 +56,7 @@ public partial class MainWindow
             RemoveAlertSampler(removed);
 
         bool hostMinimized = WindowState == WindowState.Minimized;
+        _webAlertTargets.Clear();
         Lazy<IReadOnlyList<OpenWindow>>? openWindows = null;
         foreach (Destination destination in _state.Destinations)
         {
@@ -80,28 +91,27 @@ public partial class MainWindow
                 RemoveAlertSampler(destination);
 
             AlertSampler sampler = GetOrCreateAlertSampler(destination, region);
+            if (destination.IsWeb)
+            {
+                _webAlertTargets.Add(destination);
+                continue;
+            }
             if (sampler.InFlight)
                 continue;
 
-            if (destination.IsWeb)
+            openWindows ??= new Lazy<IReadOnlyList<OpenWindow>>(
+                () => WindowFinder.ListOpenWindows(OwnHandle));
+            OpenWindow? window = FindAppWindow(destination, openWindows);
+            if (window is null || !NativeMethods.IsWindowVisible(window.Handle) ||
+                NativeMethods.IsIconic(window.Handle))
             {
-                StartWebAlertSample(destination, sampler);
+                // 최소화·숨김 창은 캡처할 수 없으므로 건너뛴다.
+                ResetAlertSamplerState(destination);
+                continue;
             }
-            else
-            {
-                openWindows ??= new Lazy<IReadOnlyList<OpenWindow>>(
-                    () => WindowFinder.ListOpenWindows(OwnHandle));
-                OpenWindow? window = FindAppWindow(destination, openWindows);
-                if (window is null || !NativeMethods.IsWindowVisible(window.Handle) ||
-                    NativeMethods.IsIconic(window.Handle))
-                {
-                    // 최소화·숨김 창은 캡처할 수 없으므로 건너뛴다.
-                    ResetAlertSamplerState(destination);
-                    continue;
-                }
-                StartAppAlertSample(sampler, window.Handle);
-            }
+            StartAppAlertSample(sampler, window.Handle);
         }
+        UpdateWebAlertTimer();
     }
 
     private AlertSampler GetOrCreateAlertSampler(Destination destination, WatchRegion region)
@@ -109,7 +119,7 @@ public partial class MainWindow
         if (_alertSamplers.TryGetValue(destination, out AlertSampler? existing))
             return existing;
 
-        // 샘플 주기(1초)·정지 시간(SettleDuration 4초, ChangedCooldown 4초)은 AlertStateMachineOptions 기본값을 쓰고,
+        // 정지 시간(SettleDuration 4초, ChangedCooldown 4초)은 AlertStateMachineOptions 기본값을 쓰고,
         // 변화 임계치·연속 횟수·채널 허용치는 목적지의 감도 프리셋(Sensitivity), 알림 방식은 Mode를 따른다.
         AlertSensitivityPreset preset = AlertSensitivityPresets.Get(region.Sensitivity);
         var machine = new AlertStateMachine(new AlertStateMachineOptions
@@ -146,6 +156,8 @@ public partial class MainWindow
         sampler.Tracker.Reset();
         sampler.RoiWidth = 0;
         sampler.RoiHeight = 0;
+        sampler.LastWebSampleStartedAt = 0;
+        sampler.WebSampleIntervalMs = IdleWebSampleIntervalMs;
     }
 
     private void ResetAlertSampler(Destination destination, bool clearAttention)
@@ -235,13 +247,55 @@ public partial class MainWindow
 
     // ---------- WebView2 탭 캡처 ----------
 
-    private void StartWebAlertSample(Destination destination, AlertSampler sampler)
+    private void UpdateWebAlertTimer()
     {
-        sampler.InFlight = true;
-        int version = sampler.Version;
-        WatchRegion region = sampler.Snapshot.Clone();
-        _ = SampleWebAlertAsync(destination, sampler, region, version);
+        if (_webAlertTargets.Count == 0)
+        {
+            _webAlertTimer?.Stop();
+            _nextWebAlertTarget = 0;
+            return;
+        }
+
+        if (_webAlertTimer is null)
+        {
+            _webAlertTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+            _webAlertTimer.Tick += (_, _) => SampleNextWebAlert();
+        }
+
+        // 여러 탭이 같은 시각에 준비돼도 한 슬롯에 하나씩 시작한다.
+        TimeSpan interval = TimeSpan.FromMilliseconds(Math.Clamp(750 / _webAlertTargets.Count, 50, 250));
+        if (_webAlertTimer.Interval != interval)
+            _webAlertTimer.Interval = interval;
+        _webAlertTimer.Start();
     }
+
+    private void SampleNextWebAlert()
+    {
+        if (_closed || WindowState == WindowState.Minimized)
+            return;
+        int count = _webAlertTargets.Count;
+        long now = Environment.TickCount64;
+        for (int checkedCount = 0; checkedCount < count; checkedCount++)
+        {
+            _nextWebAlertTarget %= count;
+            Destination destination = _webAlertTargets[_nextWebAlertTarget++];
+            if (!_alertSamplers.TryGetValue(destination, out AlertSampler? sampler) ||
+                (sampler.LastWebSampleStartedAt != 0 &&
+                    now - sampler.LastWebSampleStartedAt < sampler.WebSampleIntervalMs) ||
+                !CanSampleWebAlert(destination, sampler) || !_webCapturesInFlight.Add(destination))
+                continue;
+
+            sampler.LastWebSampleStartedAt = now;
+            _ = SampleWebAlertAsync(destination, sampler, sampler.Snapshot, sampler.Version);
+            return;
+        }
+    }
+
+    private bool CanSampleWebAlert(Destination destination, AlertSampler sampler) =>
+        !_closed && WindowState != WindowState.Minimized &&
+        _state.Destinations.Contains(destination) && _runningDestinations.Contains(destination) &&
+        destination.AlertRegion is { Enabled: true, IsValid: true } region &&
+        SameWatchRegion(sampler.Snapshot, region) && !IsViewingDestination(destination);
 
     private async Task SampleWebAlertAsync(Destination destination, AlertSampler sampler,
         WatchRegion region, int version)
@@ -254,16 +308,28 @@ public partial class MainWindow
             if (core is null)
                 return;
 
-            byte[]? png = view.IsVisible
-                ? await CaptureVisibleWebAsync(core)
-                : await CaptureHiddenWebAsync(core);
+            bool wasVisible = view.IsVisible;
+            (byte[]? png, bool clipped) = wasVisible
+                ? (await CaptureVisibleWebAsync(core), false)
+                : await CaptureHiddenWebAsync(core, region);
             if (png is null || png.Length == 0 || _closed || version != sampler.Version)
                 return;
 
-            (byte[]? buffer, int width, int height) = await Task.Run(() => DecodeWebRoi(png, region));
-            if (buffer is null || _closed || version != sampler.Version)
+            (byte[]? buffer, int width, int height) = await Task.Run(() => DecodeWebRoi(png, clipped ? null : region));
+            if (buffer is null || version != sampler.Version ||
+                !CanSampleWebAlert(destination, sampler) || view.IsVisible != wasVisible)
                 return;
-            ApplyAlertSample(sampler, buffer, width, height);
+
+            if (clipped != sampler.LastWebCaptureClipped)
+            {
+                sampler.LastWebCaptureClipped = clipped;
+                sampler.Tracker.Reset();
+                sampler.Machine.Reset();
+            }
+            double ratio = ApplyAlertSample(sampler, buffer, width, height);
+            // 첫 변화부터 자주 확인해 Busy 진입과 Changed 모드의 연속 샘플을 놓치지 않는다.
+            sampler.WebSampleIntervalMs = sampler.Machine.State == AlertState.Busy ||
+                ratio >= sampler.Machine.Options.BusyThreshold ? BusyWebSampleIntervalMs : IdleWebSampleIntervalMs;
         }
         catch (Exception)
         {
@@ -271,8 +337,7 @@ public partial class MainWindow
         }
         finally
         {
-            if (version == sampler.Version)
-                sampler.InFlight = false;
+            _webCapturesInFlight.Remove(destination);
         }
     }
 
@@ -291,12 +356,37 @@ public partial class MainWindow
 
     /// <summary>
     /// 다른 탭 뒤에 숨겨진(collapsed) WebView2는 DevTools의 Page.captureScreenshot으로 그린다.
-    /// 컨트롤이 보이지 않아도 렌더링 표면에서 현재 뷰포트를 PNG(base64)로 돌려준다.
+    /// 현재 뷰포트의 ROI를 문서 좌표로 바꿔 필요한 영역의 PNG만 받는다.
+    /// 레이아웃 정보가 준비되지 않았으면 이전처럼 전체 뷰포트를 받아 잘라낸다.
     /// </summary>
-    private static async Task<byte[]?> CaptureHiddenWebAsync(CoreWebView2 core)
+    private static async Task<(byte[]? Png, bool Clipped)> CaptureHiddenWebAsync(
+        CoreWebView2 core, WatchRegion region)
+    {
+        string metrics = await core.CallDevToolsProtocolMethodAsync("Page.getLayoutMetrics", "{}")
+            .WaitAsync(AlertCaptureTimeout);
+        using JsonDocument layout = JsonDocument.Parse(metrics);
+        string? clippedParameters = GetWebClipParameters(layout.RootElement, region);
+        if (clippedParameters is not null)
+        {
+            try
+            {
+                byte[]? clipped = await CaptureDevToolsScreenshotAsync(core, clippedParameters);
+                if (clipped is { Length: > 0 })
+                    return (clipped, true);
+            }
+            catch (COMException)
+            {
+                // 클립을 지원하지 않는 렌더링 상태에서는 기존 경로로 재시도한다.
+            }
+        }
+
+        return (await CaptureDevToolsScreenshotAsync(core, "{\"format\":\"png\"}"), false);
+    }
+
+    private static async Task<byte[]?> CaptureDevToolsScreenshotAsync(CoreWebView2 core, string parameters)
     {
         string json = await core.CallDevToolsProtocolMethodAsync(
-            "Page.captureScreenshot", "{\"format\":\"png\"}").WaitAsync(AlertCaptureTimeout);
+            "Page.captureScreenshot", parameters).WaitAsync(AlertCaptureTimeout);
         using JsonDocument document = JsonDocument.Parse(json);
         if (!document.RootElement.TryGetProperty("data", out JsonElement data) ||
             data.GetString() is not { Length: > 0 } base64)
@@ -304,8 +394,37 @@ public partial class MainWindow
         return Convert.FromBase64String(base64);
     }
 
-    /// <summary>PNG 전체 프레임을 디코딩해 정규화 ROI 부분만 BGRA8(위→아래, stride = Width*4)으로 잘라낸다.</summary>
-    private static (byte[]? Buffer, int Width, int Height) DecodeWebRoi(byte[] png, WatchRegion region)
+    private static string? GetWebClipParameters(JsonElement layout, WatchRegion region)
+    {
+        if (!layout.TryGetProperty("cssVisualViewport", out JsonElement viewport))
+            return null;
+
+        double pageX = viewport.GetProperty("pageX").GetDouble();
+        double pageY = viewport.GetProperty("pageY").GetDouble();
+        double width = viewport.GetProperty("clientWidth").GetDouble();
+        double height = viewport.GetProperty("clientHeight").GetDouble();
+        double scale = viewport.GetProperty("scale").GetDouble();
+        double zoom = viewport.TryGetProperty("zoom", out JsonElement zoomValue) ? zoomValue.GetDouble() : 1;
+        if (width <= 0 || height <= 0 || scale <= 0 || zoom <= 0)
+            return null;
+
+        // 레이아웃 정보는 CSS 픽셀, 캡처 클립은 DIP를 받는다.
+        return JsonSerializer.Serialize(new
+        {
+            format = "png",
+            clip = new
+            {
+                x = (pageX + region.X * width) * zoom,
+                y = (pageY + region.Y * height) * zoom,
+                width = Math.Min(region.W, 1 - region.X) * width * zoom,
+                height = Math.Min(region.H, 1 - region.Y) * height * zoom,
+                scale,
+            },
+        });
+    }
+
+    /// <summary>PNG를 BGRA8로 디코딩한다. 전체 프레임인 경우에만 ROI를 잘라낸다.</summary>
+    private static (byte[]? Buffer, int Width, int Height) DecodeWebRoi(byte[] png, WatchRegion? region)
     {
         try
         {
@@ -318,8 +437,9 @@ public partial class MainWindow
             BitmapSource source = frame.Format == PixelFormats.Bgra32
                 ? frame
                 : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-            if (!WatchRoiMapper.TryMap(region, source.PixelWidth, source.PixelHeight,
-                    0, 0, source.PixelWidth, source.PixelHeight, out PixelRect roi))
+            PixelRect roi = new(0, 0, source.PixelWidth, source.PixelHeight);
+            if (region is not null && !WatchRoiMapper.TryMap(region, source.PixelWidth, source.PixelHeight,
+                    0, 0, source.PixelWidth, source.PixelHeight, out roi))
                 return (null, 0, 0);
 
             int stride = roi.Width * 4;
@@ -335,7 +455,7 @@ public partial class MainWindow
 
     // ---------- 공통: 변화율 → 판정기 ----------
 
-    private void ApplyAlertSample(AlertSampler sampler, byte[] buffer, int width, int height)
+    private double ApplyAlertSample(AlertSampler sampler, byte[] buffer, int width, int height)
     {
         int stride = width * 4;
         if (width != sampler.RoiWidth || height != sampler.RoiHeight)
@@ -348,5 +468,6 @@ public partial class MainWindow
 
         double ratio = sampler.Tracker.Update(buffer, width, height, stride, 4);
         sampler.Machine.OnSample(ratio, TimeSpan.FromMilliseconds(Environment.TickCount64));
+        return ratio;
     }
 }
