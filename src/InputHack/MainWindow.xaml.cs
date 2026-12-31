@@ -37,6 +37,12 @@ public partial class MainWindow : Window
     private bool _appMinimizedWithHost;
     /// <summary>액자 최소화로 잠시 SW_HIDE한, 뒤에 가려 둔 앱 창들. 액자를 복원하면 다시 액자 뒤로 돌려놓는다.</summary>
     private readonly HashSet<IntPtr> _parkedHiddenWithHost = new();
+    /// <summary>액자가 비활성화(WM_ENABLE FALSE)되어 같은 스레드의 모달 대화상자가 열려 있는 동안.</summary>
+    private bool _modalDialogOpen;
+    /// <summary>모달이지만 반투명 오버레이(알림 영역 지정)라 액자 영역의 앱 화면을 그대로 보여 줘야 하는 동안.</summary>
+    private bool _transparentModalOverlay;
+    /// <summary>모달 대화상자 때문에 액자에 표시 중인 앱 창을 액자 바로 뒤로 잠시 내려 두었는지.</summary>
+    private bool _appParkedForModal;
 
     /// <summary>
     /// 관리 중인 앱 창 하나의 원래 상태. 액자 뒤로 내려 가리는 z-order 방식이라
@@ -84,13 +90,16 @@ public partial class MainWindow : Window
             // 우클릭 등으로 액자가 활성화될 때 활성 앱 창을 위로 올리는 대신 액자를 앱 창 바로 뒤로 내린다.
             // 앱 창을 HWND_TOPMOST로 올리면 열린 우클릭 메뉴 팝업을 덮을 수 있고,
             // 액자가 위로 올라온 순간 액자 영역의 빈 판이 드러나 보인다.
-            if (SyncActiveAppWindow())
+            // 모달 대화상자가 떠 있는 동안에는 앱 창을 액자 뒤로 내려 둔 상태를 유지한다(대화상자를 덮지 않게).
+            if (!IsModalOpen && SyncActiveAppWindow())
                 WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
             SyncTiledLayout();
+            if (IsModalOpen)
+                return;
             // Windows가 활성화 처리 뒤에 액자를 밴드 맨 위로 올리는 경우까지 한 박자 뒤에 다시 맞춘다.
             Dispatcher.InvokeAsync(() =>
             {
-                if (!_closed && _activeAppHandle != IntPtr.Zero)
+                if (!_closed && !IsModalOpen && _activeAppHandle != IntPtr.Zero)
                     WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
             }, DispatcherPriority.Loaded);
         };
@@ -483,11 +492,80 @@ public partial class MainWindow : Window
     {
         if (message == WmHotkey)
             handled = HandleDestinationHotkey(wParam);
+        else if (message == NativeMethods.WM_MOUSEACTIVATE && ShouldDeferRightClickActivation(lParam))
+        {
+            // 앱 목적지를 액자에 띄운 상태에서 오른쪽 클릭으로 액자가 활성화되면 Windows가 액자를
+            // 최상단 밴드 맨 위로 올려 액자 영역의 빈 판이 앱 화면을 덮는다(우클릭 순간 깜빡임).
+            // 활성화 자체를 막아 z-order을 건드리지 않게 한다. 클릭 메시지 자체는 그대로 전달된다.
+            handled = true;
+            return new IntPtr(NativeMethods.MA_NOACTIVATE);
+        }
+        else if (message == NativeMethods.WM_ENABLE)
+            OnFrameEnabled(wParam != IntPtr.Zero);
         else if (message == NativeMethods.WM_WINDOWPOSCHANGING)
             RedirectFrameRaiseBehindActive(lParam);
         else if (message == NativeMethods.WM_WINDOWPOSCHANGED)
             SyncFrameWindowPositions();
         return IntPtr.Zero;
+    }
+
+    /// <summary>모달 대화상자(우리 창이 연 ShowDialog·메시지 상자·파일 대화상자)가 떠 있는 동안.</summary>
+    private bool IsModalOpen => _modalDialogOpen || ComponentDispatcher.IsThreadModal;
+
+    /// <summary>
+    /// 오른쪽 클릭으로 액자가 활성화되려 할 때, 액자에 표시 중인 앱 창이 있으면 활성화를 보류한다.
+    /// 활성화되면 Windows가 액자를 최상단 밴드 맨 위로 올려 액자 영역의 빈 판이 잠깐 드러난다.
+    /// </summary>
+    private bool ShouldDeferRightClickActivation(IntPtr lParam)
+    {
+        long value = lParam.ToInt64();
+        int hitTest = (int)(value & 0xFFFF);
+        int mouseMessage = (int)((value >> 16) & 0xFFFF);
+        if (hitTest != NativeMethods.HTCLIENT ||
+            (mouseMessage != NativeMethods.WM_RBUTTONDOWN && mouseMessage != NativeMethods.WM_RBUTTONDBLCLK))
+            return false;
+        if (_closed || IsModalOpen || WindowState == WindowState.Minimized)
+            return false;
+        return TryGetDisplayedActiveApp(out _);
+    }
+
+    /// <summary>액자에 실제로 표시 중인(살아 있고 보이며 최소화되지 않은 같은 프로세스의) 활성 앱 창.</summary>
+    private bool TryGetDisplayedActiveApp(out IntPtr active)
+    {
+        active = _activeAppHandle;
+        return active != IntPtr.Zero && _managedApps.TryGetValue(active, out ManagedApp? app) &&
+            IsSameWindow(active, app) && NativeMethods.IsWindow(active) &&
+            NativeMethods.IsWindowVisible(active) && !NativeMethods.IsIconic(active);
+    }
+
+    /// <summary>
+    /// 액자가 WM_ENABLE(FALSE)로 비활성화되면 같은 스레드의 모달 대화상자(단축키 설정, 알림 영역 지정,
+    /// 이름 바꾸기, 메시지 상자 등)가 열린 것이다. 소유자인 액자 바로 위에 끼는 대화상자는 액자에 표시 중인
+    /// 앱 창에 덮이므로, 대화상자가 열려 있는 동안 앱 창을 액자 바로 뒤로 내려 대화상자가 맨 앞에 보이게 한다.
+    /// 대화상자가 닫혀 액자가 다시 활성화되면 앱 창을 액자 앞으로 되돌린다.
+    /// </summary>
+    private void OnFrameEnabled(bool enabled)
+    {
+        if (enabled)
+        {
+            if (!_modalDialogOpen)
+                return;
+            _modalDialogOpen = false;
+            if (_appParkedForModal)
+            {
+                _appParkedForModal = false;
+                if (!_closed && TryGetDisplayedActiveApp(out IntPtr restored))
+                    WindowFinder.KeepActiveAppInFront(restored, OwnHandle);
+            }
+            return;
+        }
+
+        _modalDialogOpen = true;
+        // 알림 영역 지정 오버레이는 반투명이라 뒤의 앱 화면이 그대로 보여야 한다(오버레이 자체가 Topmost로 맨 위에 뜬다).
+        if (_transparentModalOverlay || _closed || !TryGetDisplayedActiveApp(out IntPtr active))
+            return;
+        if (WindowFinder.ParkBehind(active, OwnHandle, Topmost))
+            _appParkedForModal = true;
     }
 
     /// <summary>
@@ -498,7 +576,7 @@ public partial class MainWindow : Window
     private void RedirectFrameRaiseBehindActive(IntPtr lParam)
     {
         IntPtr active = _activeAppHandle;
-        if (_closed || _syncingApp || active == IntPtr.Zero || WindowState == WindowState.Minimized)
+        if (_closed || IsModalOpen || _syncingApp || active == IntPtr.Zero || WindowState == WindowState.Minimized)
             return;
         if (!_managedApps.TryGetValue(active, out ManagedApp? app) || !IsSameWindow(active, app) ||
             !NativeMethods.IsWindow(active) || !NativeMethods.IsWindowVisible(active) ||
@@ -584,7 +662,7 @@ public partial class MainWindow : Window
             _appMinimizedWithHost = false;
             NativeMethods.ShowWindow(handle, NativeMethods.SW_SHOWNOACTIVATE);
         }
-        if (SyncActiveAppWindow())
+        if (!IsModalOpen && SyncActiveAppWindow())
             WindowFinder.SetStacking(handle, Topmost, raise: true);
     }
 

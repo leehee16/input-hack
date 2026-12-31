@@ -89,7 +89,18 @@ public partial class MainWindow
         {
             Owner = this,
         };
-        if (dialog.ShowDialog() != true)
+        // 반투명 오버레이는 뒤의 앱 화면이 그대로 보여야 하므로, 모달 동안 앱 창을 액자 뒤로 내리지 않는다.
+        bool accepted;
+        _transparentModalOverlay = true;
+        try
+        {
+            accepted = dialog.ShowDialog() == true;
+        }
+        finally
+        {
+            _transparentModalOverlay = false;
+        }
+        if (!accepted)
             return;
 
         if (dialog.RegionRemoved)

@@ -152,7 +152,8 @@ public partial class MainWindow
     /// </summary>
     private void EnforceParkedApps()
     {
-        if (_closed || _syncingApp || _syncingTiles || WindowState == WindowState.Minimized)
+        // 모달 대화상자가 떠 있는 동안에는 앱 창을 액자 앞으로 되돌리거나 z-order을 조정하지 않는다.
+        if (_closed || _syncingApp || _syncingTiles || IsModalOpen || WindowState == WindowState.Minimized)
             return;
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
