@@ -7,18 +7,16 @@ namespace InputHack;
 public static class SidebarWheelLayout
 {
     /// <summary>
-    /// 그룹의 기본 정렬 순서를 만든다. 실행 중인 목적지를 먼저 두고, 같은 실행 상태끼리는
+    /// 기본 정렬 순서를 만든다. 실행 중인 목적지를 먼저 두고, 같은 실행 상태끼리는
     /// 최근에 본 순서(내림차순)로 놓는다 — 방금 본 탭(초시계 0)이 맨 위, 오래 안 본 탭이 아래다.
     /// 본 적 없는 목적지(기록 없음)는 뒤로 보낸다.
     /// </summary>
-    public static List<Destination> OrderGroup(
+    public static List<Destination> Order(
         IEnumerable<Destination> destinations,
-        bool inTabGroup,
         IReadOnlySet<Destination>? running,
         IReadOnlyDictionary<Destination, long>? lastViewed)
     {
         return destinations
-            .Where(destination => destination.InTabGroup == inTabGroup)
             .OrderByDescending(destination => running?.Contains(destination) == true)
             .ThenByDescending(destination => lastViewed is not null &&
                 lastViewed.TryGetValue(destination, out long viewedAt) ? viewedAt : long.MinValue)
@@ -77,54 +75,34 @@ public static class SidebarWheelLayout
     }
 
     /// <summary>
-    /// 휠 중심(거리 0)으로 삼을 항목의 위치. 현재 탭이 있으면 그 위치,
-    /// 없으면(초기 로딩 등) Tab 전환 그룹의 마지막 항목, 그것도 없으면 목록의 마지막 항목이다.
+    /// 휠 중심(거리 0)으로 삼을 항목의 위치. 현재 탭이 있으면 그 위치, 없으면(초기 로딩 등) 목록의 마지막 항목이다.
     /// 목록이 비어 있으면 -1.
     /// </summary>
     public static int ResolveFocusIndex(IReadOnlyList<Destination> visibleRows, Destination? active)
     {
-        int lastTabIndex = -1;
         for (int index = 0; index < visibleRows.Count; index++)
         {
-            Destination destination = visibleRows[index];
-            if (ReferenceEquals(destination, active))
+            if (ReferenceEquals(visibleRows[index], active))
                 return index;
-            if (destination.InTabGroup)
-                lastTabIndex = index;
         }
-        return lastTabIndex >= 0 ? lastTabIndex : visibleRows.Count - 1;
+        return visibleRows.Count - 1;
     }
-
-    public static bool IsVisible(Destination destination, bool excludedCollapsed) =>
-        destination.InTabGroup || !excludedCollapsed;
-
-    public static bool ResolveExcludedCollapsed(bool requested, Destination? active) =>
-        requested && active is not { InTabGroup: false };
 
     /// <summary>
-    /// 각 그룹에서 마지막으로 선택한 탭을 맨 아래에 두고, 알림이 있는 탭을 그 바로 위로 모은다.
-    /// 기준 탭이 없는 그룹은 기본 순서를 유지한다. Tab 전환 그룹은 항상 제외 그룹보다 위에 온다.
+    /// 지금 보고 있는 탭(anchor)을 목록 맨 아래에 두고, 알림이 있는 탭을 그 바로 위로 모은다.
+    /// 나머지 항목은 기본 순서(실행 중 먼저 → 최근에 본 순서)를 유지한다.
+    /// 기준 탭이 없으면 기본 순서를 그대로 돌려준다.
     /// </summary>
     public static List<Destination> Arrange(
-        IReadOnlyList<Destination> tabBase,
-        IReadOnlyList<Destination> excludedBase,
-        Destination? tabAnchor,
-        Destination? excludedAnchor,
+        IReadOnlyList<Destination> baseOrder,
+        Destination? anchor,
         IReadOnlySet<Destination>? attention = null)
     {
-        var result = new List<Destination>(tabBase.Count + excludedBase.Count);
-        AppendGroup(result, tabBase, tabAnchor, attention);
-        AppendGroup(result, excludedBase, excludedAnchor, attention);
-        return result;
-    }
-
-    private static void AppendGroup(List<Destination> result, IReadOnlyList<Destination> baseOrder,
-        Destination? anchor, IReadOnlySet<Destination>? attention)
-    {
+        var result = new List<Destination>(baseOrder.Count);
         if (anchor is null || !baseOrder.Contains(anchor))
         {
             result.AddRange(baseOrder);
-            return;
+            return result;
         }
 
         foreach (Destination item in baseOrder)
@@ -143,5 +121,6 @@ public static class SidebarWheelLayout
             }
         }
         result.Add(anchor);
+        return result;
     }
 }

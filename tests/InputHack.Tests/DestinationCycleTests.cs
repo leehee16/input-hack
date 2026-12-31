@@ -5,21 +5,10 @@ namespace InputHack.Tests;
 
 public sealed class DestinationCycleTests
 {
-    private static Destination D(string name, bool inTabGroup = true) => new()
-    {
-        Name = name,
-        InTabGroup = inTabGroup,
-    };
+    private static Destination D(string name) => new() { Name = name };
 
     [Fact]
-    public void TabGroupTargets_ExcludesExcludedGroupRows()
-    {
-        Destination a = D("A"), b = D("B"), google = D("Google", inTabGroup: false), c = D("C");
-        Assert.Equal([a, b, c], DestinationCycle.TabGroupTargets([a, google, b, c]));
-    }
-
-    [Fact]
-    public void NextTarget_CyclesForwardAndBackwardWithinTabGroupTargets()
+    public void NextTarget_CyclesForwardAndBackwardThroughSingleList()
     {
         Destination a = D("A"), b = D("B"), c = D("C");
         IReadOnlyList<Destination> targets = [a, b, c];
@@ -31,12 +20,12 @@ public sealed class DestinationCycleTests
     }
 
     [Fact]
-    public void NextTarget_FromExcludedOrUnknownSelection_UsesFirstOrLastTarget()
+    public void NextTarget_UnknownSelection_UsesFirstOrLastTarget()
     {
-        Destination a = D("A"), b = D("B"), google = D("Google", inTabGroup: false);
+        Destination a = D("A"), b = D("B");
         IReadOnlyList<Destination> targets = [a, b];
-        Assert.Same(a, DestinationCycle.NextTarget(targets, google, 1));
-        Assert.Same(b, DestinationCycle.NextTarget(targets, google, -1));
+        Assert.Same(a, DestinationCycle.NextTarget(targets, D("Unknown"), 1));
+        Assert.Same(b, DestinationCycle.NextTarget(targets, D("Unknown"), -1));
         Assert.Same(a, DestinationCycle.NextTarget(targets, null, 1));
         Assert.Same(b, DestinationCycle.NextTarget(targets, null, -1));
     }
@@ -54,6 +43,6 @@ public sealed class DestinationCycleTests
         Destination a = D("A");
         Assert.Same(a, DestinationCycle.NextTarget([a], a, 1));
         Assert.Same(a, DestinationCycle.NextTarget([a], a, -1));
-        Assert.Same(a, DestinationCycle.NextTarget([a], D("Google", inTabGroup: false), 1));
+        Assert.Same(a, DestinationCycle.NextTarget([a], D("Unknown"), 1));
     }
 }

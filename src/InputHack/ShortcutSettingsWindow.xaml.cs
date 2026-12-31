@@ -5,7 +5,7 @@ using System.Windows.Input;
 namespace InputHack;
 
 /// <summary>
-/// 목적지 전환 단축키(다음/이전)와 숫자·Tab 강제 키를 설정하는 작은 창.
+/// 목적지 전환 단축키(다음/이전)를 설정하는 작은 창.
 /// 키 상자를 누른 뒤 원하는 조합을 누르면 캡처하고, 저장할 때 MainWindow의 적용 함수가
 /// 등록 실패(다른 프로그램 사용 중 등)를 돌려주면 이 창에 바로 보여 주고 열어 둔다.
 /// </summary>
@@ -13,20 +13,19 @@ public partial class ShortcutSettingsWindow : Window
 {
     private const string CaptureHint = "키를 누르세요…";
 
-    private readonly Func<ShortcutSetting, ShortcutSetting, bool, Task<string?>> _apply;
+    private readonly Func<ShortcutSetting, ShortcutSetting, Task<string?>> _apply;
     private ShortcutSetting _next;
     private ShortcutSetting _previous;
     private TextBox? _captureBox;
     private bool _saving;
 
-    public ShortcutSettingsWindow(ShortcutSetting next, ShortcutSetting previous, bool directKeysEnabled,
-        Func<ShortcutSetting, ShortcutSetting, bool, Task<string?>> apply)
+    public ShortcutSettingsWindow(ShortcutSetting next, ShortcutSetting previous,
+        Func<ShortcutSetting, ShortcutSetting, Task<string?>> apply)
     {
         InitializeComponent();
         _apply = apply;
         _next = ShortcutSetting.Normalize(next, ShortcutSetting.DefaultNext);
         _previous = ShortcutSetting.Normalize(previous, ShortcutSetting.DefaultPrevious);
-        DirectKeysCheck.IsChecked = directKeysEnabled;
         RefreshBoxText();
     }
 
@@ -154,7 +153,7 @@ public partial class ShortcutSettingsWindow : Window
         SaveButton.IsEnabled = false;
         try
         {
-            string? error = await _apply(_next.Clone(), _previous.Clone(), DirectKeysCheck.IsChecked == true);
+            string? error = await _apply(_next.Clone(), _previous.Clone());
             if (error is null)
             {
                 DialogResult = true;

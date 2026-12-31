@@ -8,15 +8,10 @@ namespace InputHack;
 public partial class MainWindow
 {
     private readonly Dictionary<Destination, Button> _sidebarRows = new();
-    private Destination? _tabOrderAnchor;
-    private Destination? _excludedOrderAnchor;
+    private Destination? _orderAnchor;
 
-    // 제외 그룹 접기/펴기. 기본값은 펼침(기존 사용자 혼란 방지).
-    private bool _excludedCollapsed;
-    private Border? _excludedHeader;
-    private TextBlock? _excludedHeaderText;
-    private Border? _excludedAlertDot;
-    private TextBlock? _excludedAlertCount;
+    /// <summary>지금 실행 중인 목적지. 매 갱신 때 화면 표시 순서대로 다시 채운다(전환 순환 순서).</summary>
+    private readonly List<Destination> _runningDestinations = new();
 
     private bool _sidebarWheelHooked;
     private bool _sidebarHoverHooked;
@@ -25,31 +20,24 @@ public partial class MainWindow
 
     private void UpdateSidebarOrderAndNumbers(bool centerActive = false)
     {
-        EnsureSidebarChrome();
+        EnsureSidebarHooks();
         bool orderChanged = ArrangeSidebarChildren();
-        SyncRunningLabelsToDisplay();
-        PublishDirectKeyTargets();
+        SyncRunningOrderToDisplay();
         ApplyWheelLayout(centerActive || orderChanged);
     }
 
     /// <summary>
-    /// 화면 순서대로 번호와 전환 대상을 갱신한다. 연속 Tab의 순환 순서는 키보드 훅에서 유지한다.
+    /// 화면 순서대로 실행 중인 목적지 목록(<see cref="_runningDestinations"/>)을 갱신한다.
+    /// 다음/이전 단축키는 이 순서로 순환한다.
     /// </summary>
-    private void SyncRunningLabelsToDisplay()
+    private void SyncRunningOrderToDisplay()
     {
         var running = _runningDestinations.ToHashSet();
         _runningDestinations.Clear();
         foreach (Button row in IconStack.Children.OfType<Button>())
         {
-            if (row.Tag is not Destination destination)
-                continue;
-            bool isRunning = running.Contains(destination);
-            if (isRunning)
+            if (row.Tag is Destination destination && running.Contains(destination))
                 _runningDestinations.Add(destination);
-            TextBlock label = _keyLabels[destination];
-            label.Text = isRunning && _runningDestinations.Count <= 10
-                ? (_runningDestinations.Count % 10).ToString() : "";
-            label.Opacity = _state.DirectKeysEnabled ? 1 : 0.45;
         }
     }
 
@@ -65,49 +53,33 @@ public partial class MainWindow
                 .Select(button => (Destination)button.Tag).ToList());
 
         var running = _runningDestinations.ToHashSet();
-        List<Destination> tabBase = OrderSidebarGroup(inTabGroup: true, running);
-        List<Destination> excludedBase = OrderSidebarGroup(inTabGroup: false, running);
+        List<Destination> baseOrder = OrderSidebar(running);
         var attention = _activity.Where(pair => pair.Value.HasReply).Select(pair => pair.Key).ToHashSet();
 
-        if (_tabOrderAnchor is not { InTabGroup: true } || !_sidebarRows.ContainsKey(_tabOrderAnchor))
-            _tabOrderAnchor = null;
-        if (_excludedOrderAnchor is not { InTabGroup: false } || !_sidebarRows.ContainsKey(_excludedOrderAnchor))
-            _excludedOrderAnchor = null;
-        if (_active is { InTabGroup: true })
-            _tabOrderAnchor = _active;
-        else if (_active is not null)
-            _excludedOrderAnchor = _active;
+        if (_orderAnchor is null || !_sidebarRows.ContainsKey(_orderAnchor))
+            _orderAnchor = null;
+        if (_active is not null && _sidebarRows.ContainsKey(_active))
+            _orderAnchor = _active;
 
-        List<Destination> ordered = SidebarWheelLayout.Arrange(
-            tabBase, excludedBase, _tabOrderAnchor, _excludedOrderAnchor, attention);
+        List<Destination> ordered = SidebarWheelLayout.Arrange(baseOrder, _orderAnchor, attention);
         return ApplySidebarChildOrder(ordered);
     }
 
-    private List<Destination> OrderSidebarGroup(bool inTabGroup, HashSet<Destination> running)
+    private List<Destination> OrderSidebar(HashSet<Destination> running)
     {
         var lastViewed = new Dictionary<Destination, long>(_activity.Count);
         foreach ((Destination destination, DestinationActivity activity) in _activity)
             lastViewed[destination] = activity.LastViewed;
-        return SidebarWheelLayout.OrderGroup(
+        return SidebarWheelLayout.Order(
             _state.Destinations.Where(destination => _sidebarRows.ContainsKey(destination)),
-            inTabGroup, running, lastViewed);
+            running, lastViewed);
     }
 
     private bool ApplySidebarChildOrder(List<Destination> ordered)
     {
-        var desired = new List<UIElement>(ordered.Count + 1);
-        bool headerPlaced = false;
+        var desired = new List<UIElement>(ordered.Count);
         foreach (Destination destination in ordered)
-        {
-            if (!headerPlaced && !destination.InTabGroup)
-            {
-                desired.Add(_excludedHeader!);
-                headerPlaced = true;
-            }
             desired.Add(_sidebarRows[destination]);
-        }
-        if (!headerPlaced && ordered.Count > 0)
-            desired.Add(_excludedHeader!);
 
         bool changed = false;
         for (int index = IconStack.Children.Count - 1; index >= 0; index--)
@@ -129,76 +101,8 @@ public partial class MainWindow
         return changed;
     }
 
-    private void EnsureSidebarChrome()
+    private void EnsureSidebarHooks()
     {
-        if (_excludedHeader is null)
-        {
-            _excludedHeaderText = new TextBlock
-            {
-                FontSize = 11,
-                Foreground = (Brush)FindResource("MutedTextBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            _excludedAlertDot = new Border
-            {
-                Width = 6,
-                Height = 6,
-                CornerRadius = new CornerRadius(3),
-                Background = (Brush)FindResource("AttentionStatusBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6, 0, 0, 0),
-                Visibility = Visibility.Collapsed,
-            };
-            _excludedAlertCount = new TextBlock
-            {
-                FontSize = 10,
-                Foreground = (Brush)FindResource("AttentionStatusBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(3, 0, 0, 0),
-                Visibility = Visibility.Collapsed,
-            };
-            var headerRow = new StackPanel { Orientation = Orientation.Horizontal };
-            headerRow.Children.Add(_excludedHeaderText);
-            headerRow.Children.Add(_excludedAlertDot);
-            headerRow.Children.Add(_excludedAlertCount);
-
-            var header = new Border
-            {
-                Background = Brushes.Transparent,
-                Cursor = Cursors.Hand,
-                Padding = new Thickness(6, 4, 6, 4),
-                Margin = new Thickness(4, 2, 4, 4),
-                Child = headerRow,
-                ToolTip = "클릭해서 제외 목록을 접기/펴기 · 여기로 끌어 제외 그룹으로 옮기기",
-                AllowDrop = true,
-            };
-            header.MouseLeftButtonDown += (_, e) =>
-            {
-                if (e.ButtonState != MouseButtonState.Pressed)
-                    return;
-                ToggleExcludedGroup();
-                e.Handled = true;
-            };
-            header.DragOver += (_, e) =>
-            {
-                bool canMove = _draggedDestination is { InTabGroup: true } &&
-                    e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
-                e.Effects = canMove ? DragDropEffects.Move : DragDropEffects.None;
-                e.Handled = true;
-            };
-            header.Drop += (_, e) =>
-            {
-                e.Handled = true;
-                e.Effects = DragDropEffects.None;
-                if (_draggedDestination is { InTabGroup: true } source &&
-                    e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
-                {
-                    MoveToTabGroup(source, false);
-                    e.Effects = DragDropEffects.Move;
-                }
-            };
-            _excludedHeader = header;
-        }
         HookSidebarWheel();
         HookSidebarHover();
     }
@@ -273,53 +177,15 @@ public partial class MainWindow
         ApplyWheelLayout(centerActive: false);
     }
 
-    private void ToggleExcludedGroup()
-    {
-        bool collapsed = SidebarWheelLayout.ResolveExcludedCollapsed(!_excludedCollapsed, _active);
-        if (_excludedCollapsed == collapsed)
-            return;
-        _excludedCollapsed = collapsed;
-        ApplyWheelLayout(centerActive: true);
-    }
-
-    private void UpdateExcludedHeader()
-    {
-        if (_excludedHeaderText is null)
-            return;
-        int total = 0;
-        int alerts = 0;
-        foreach (Destination destination in _state.Destinations)
-        {
-            if (destination.InTabGroup)
-                continue;
-            total++;
-            if (_activity.TryGetValue(destination, out DestinationActivity? activity) && activity.HasReply)
-                alerts++;
-        }
-        _excludedHeaderText.Text = $"{(_excludedCollapsed ? "▸" : "▾")} 제외 · {total}";
-        Visibility indicator = alerts > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_excludedAlertDot is not null)
-            _excludedAlertDot.Visibility = indicator;
-        if (_excludedAlertCount is not null)
-        {
-            _excludedAlertCount.Text = alerts.ToString();
-            _excludedAlertCount.Visibility = indicator;
-        }
-    }
-
     /// <summary>
     /// 현재 탭을 기준점(뷰포트 세로 72%, 배율 1.00·불투명도 1.00)으로 두고 거리별 배율·불투명도를 적용한 뒤
     /// 스크롤을 현재 탭이 기준점에 오도록 맞춘다. 마우스 hover로는 이 함수를 부르지 않는다.
-    /// 현재 탭이 없을 때(초기 로딩 등)는 Tab 전환 그룹의 마지막 항목을 기준으로 삼아
-    /// 평평한 리스트가 보이지 않게 한다.
+    /// 현재 탭이 없을 때(초기 로딩 등)는 목록의 마지막 항목을 기준으로 삼아 평평한 리스트가 보이지 않게 한다.
     /// </summary>
     private void ApplyWheelLayout(bool centerActive)
     {
         if (_closed || _inSidebarLayout)
             return;
-
-        _excludedCollapsed = SidebarWheelLayout.ResolveExcludedCollapsed(_excludedCollapsed, _active);
-        UpdateExcludedHeader();
 
         var buttons = new List<Button>();
         var destinations = new List<Destination>();
@@ -328,18 +194,8 @@ public partial class MainWindow
         {
             if (button.Tag is not Destination destination)
                 continue;
-            Visibility visibility = SidebarWheelLayout.IsVisible(destination, _excludedCollapsed)
-                ? Visibility.Visible : Visibility.Collapsed;
-            if (button.Visibility != visibility)
-            {
-                button.Visibility = visibility;
-                changed = true;
-            }
-            if (visibility == Visibility.Visible)
-            {
-                buttons.Add(button);
-                destinations.Add(destination);
-            }
+            buttons.Add(button);
+            destinations.Add(destination);
         }
 
         int focusIndex = SidebarWheelLayout.ResolveFocusIndex(destinations, _active);
@@ -380,7 +236,7 @@ public partial class MainWindow
             Button? focusButton = focusIndex >= 0 ? buttons[focusIndex] : null;
             SidebarScrollViewer.UpdateLayout();
             SyncSidebarScrollCore(focusButton);
-            // 그룹을 접거나 펼쳐 스크롤바가 바뀌면 같은 배치에서 행 너비도 다시 맞춘다.
+            // 스크롤바가 바뀌면 같은 배치에서 행 너비도 다시 맞춘다.
             if (UpdateSidebarRowWidths(buttons))
             {
                 SidebarScrollViewer.UpdateLayout();

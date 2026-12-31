@@ -54,19 +54,18 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 단축키 설정 창에서 저장할 때 부른다. 새 전환 키 등록과 강제 키(숫자·Tab) 켜기/끄기를 한 묶음으로 적용하고,
-    /// 하나라도 실패하면 이전 등록·이전 상태로 되돌린다. 성공하면 null, 실패하면 창에 보여 줄 이유를 돌려준다.
+    /// 단축키 설정 창에서 저장할 때 부른다. 새 전환 키 등록을 적용하고,
+    /// 실패하면 이전 등록으로 되돌린다. 성공하면 null, 실패하면 창에 보여 줄 이유를 돌려준다.
     /// </summary>
-    private async Task<string?> ApplyShortcutsAsync(ShortcutSetting next, ShortcutSetting previous, bool directKeysEnabled)
+    private Task<string?> ApplyShortcutsAsync(ShortcutSetting next, ShortcutSetting previous)
     {
         if (!next.IsValid || !previous.IsValid)
-            return "단축키 조합이 올바르지 않습니다.";
+            return Task.FromResult<string?>("단축키 조합이 올바르지 않습니다.");
         if (next.Matches(previous))
-            return "다음 목적지와 이전 목적지에는 다른 키를 지정해 주세요.";
+            return Task.FromResult<string?>("다음 목적지와 이전 목적지에는 다른 키를 지정해 주세요.");
 
         ShortcutSetting oldNext = _state.NextShortcut;
         ShortcutSetting oldPrevious = _state.PreviousShortcut;
-        bool oldDirect = _state.DirectKeysEnabled;
 
         if (_hotkeyWindow == 0)
             _hotkeyWindow = OwnHandle;
@@ -80,28 +79,20 @@ public partial class MainWindow
                 : !_nextHotkeyRegistered ? next.DisplayText : previous.DisplayText;
             DisposeDestinationShortcuts();
             RestoreShortcutRegistrations(oldNext, oldPrevious);
-            return $"{failed} 단축키를 등록하지 못했습니다. 다른 프로그램에서 사용 중일 수 있습니다.";
-        }
-
-        if (directKeysEnabled != oldDirect && !await UpdateDirectKeysModeAsync(directKeysEnabled))
-        {
-            DisposeDestinationShortcuts();
-            RestoreShortcutRegistrations(oldNext, oldPrevious);
-            await UpdateDirectKeysModeAsync(oldDirect);
-            return "숫자 · Tab 전환을 켜지 못했습니다.";
+            return Task.FromResult<string?>($"{failed} 단축키를 등록하지 못했습니다. 다른 프로그램에서 사용 중일 수 있습니다.");
         }
 
         _state.NextShortcut = next.Clone();
         _state.PreviousShortcut = previous.Clone();
         SaveState();
-        return null;
+        return Task.FromResult<string?>(null);
     }
 
     private void ShortcutSettings_Click(object sender, RoutedEventArgs e)
     {
         SettingsButton.ContextMenu.IsOpen = false;
         var dialog = new ShortcutSettingsWindow(_state.NextShortcut, _state.PreviousShortcut,
-            _state.DirectKeysEnabled, ApplyShortcutsAsync) { Owner = this };
+            ApplyShortcutsAsync) { Owner = this };
         dialog.ShowDialog();
         RefreshRunningStates();
     }
@@ -117,7 +108,6 @@ public partial class MainWindow
                 return;
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
-            ResetTabSequence();
             await CycleDestinationAsync(hotkey == NextDestinationHotkey ? 1 : -1);
         }));
         return true;
@@ -125,10 +115,8 @@ public partial class MainWindow
 
     private async Task CycleDestinationAsync(int direction)
     {
-        // 다음/이전 단축키는 Tab 강제 키와 같이 Tab 전환 그룹(InTabGroup)의 실행 중인 목적지만 순환한다.
-        // 제외 그룹 탭은 건너뛰고, 제외 그룹을 보고 있었다면 첫 항목(다음)/마지막 항목(이전)으로 간다.
-        List<Destination> destinations = DestinationCycle.TabGroupTargets(_runningDestinations);
-        Destination? target = DestinationCycle.NextTarget(destinations, _requestedDestination ?? _active, direction);
+        // 모든 목적지가 한 목록이므로, 실행 중인 목적지를 화면 표시 순서대로 순환한다.
+        Destination? target = DestinationCycle.NextTarget(_runningDestinations, _requestedDestination ?? _active, direction);
         if (target is null)
             return;
         await ActivateFromShortcutAsync(target);

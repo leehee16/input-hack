@@ -102,18 +102,6 @@
             </StackPanel>
         </Border>
 
-        <TextBlock Text="강제 키" FontWeight="SemiBold" FontSize="14" Margin="0,16,0,10"/>
-        <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
-                BorderThickness="1" CornerRadius="8" Padding="12">
-            <StackPanel>
-                <CheckBox x:Name="DirectKeysCheck" Content="숫자 · Tab으로 전환하기 (강제 키)"
-                          Foreground="#F1F1F1" VerticalContentAlignment="Center"/>
-                <TextBlock Text="켜면 입력칸·터미널에서도 숫자·Tab을 전환에 먼저 씁니다. 기본은 꺼짐입니다."
-                           Foreground="{StaticResource MutedTextBrush}" FontSize="12"
-                           TextWrapping="Wrap" Margin="0,7,0,0"/>
-            </StackPanel>
-        </Border>
-
         <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorBrush}" FontSize="12"
                    TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
 

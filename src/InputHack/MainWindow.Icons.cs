@@ -68,8 +68,6 @@ public partial class MainWindow
         reset.Click += (_, _) => SetCustomDestinationIcon(destination, null);
         var remove = new MenuItem { Header = "등록 해제" };
         remove.Click += (_, _) => RemoveDestination(destination);
-        var moveGroup = new MenuItem { Header = destination.InTabGroup ? "Tab 전환 그룹에서 빼기" : "Tab 전환 그룹에 넣기" };
-        moveGroup.Click += (_, _) => MoveToTabGroup(destination, !destination.InTabGroup);
         var size = new MenuItem { Header = "칸 안에서 표시 크기" };
         foreach (int percent in new[] { 100, 85, 70, 55 })
         {
@@ -87,11 +85,9 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         menu.Items.Add(change);
         menu.Items.Add(reset);
-        menu.Items.Add(moveGroup);
         menu.Items.Add(size);
         menu.Items.Add(new Separator());
-        AddAlertMenuItems(menu, destination);
-        menu.Items.Add(new Separator());
+        AddWebEventAlertsMenuItem(menu, destination);
         menu.Items.Add(remove);
         return menu;
     }
