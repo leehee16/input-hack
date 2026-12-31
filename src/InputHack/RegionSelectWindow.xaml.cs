@@ -93,6 +93,8 @@ public partial class RegionSelectWindow : Window
         if (region is null)
             return;
         region.Mode = CurrentMode();
+        // 영역만 다시 그려도 기존 감도 설정은 유지한다(새 영역이면 기본값 Normal).
+        region.Sensitivity = _existing?.Sensitivity ?? region.Sensitivity;
         Region = region;
         RegionRemoved = false;
         DialogResult = true;

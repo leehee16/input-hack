@@ -2,6 +2,55 @@ using System.Text.Json.Serialization;
 
 namespace InputHack;
 
+/// <summary>알림 감지 감도 프리셋.</summary>
+public enum AlertSensitivity
+{
+    /// <summary>보통 — AI 답변 본문용, 기본값 (변화 2.5% · 허용치 16/255 · 연속 3회).</summary>
+    Normal = 0,
+
+    /// <summary>민감 — 작은 정지·전송 버튼용 (변화 0.8% · 허용치 10/255 · 연속 2회).</summary>
+    High = 1,
+
+    /// <summary>둔감 — 노이즈 많은 넓은 화면용 (변화 5.0% · 허용치 24/255 · 연속 3회).</summary>
+    Low = 2,
+}
+
+/// <summary>감도 프리셋 하나의 판정 값.</summary>
+public readonly record struct AlertSensitivityPreset(
+    AlertSensitivity Sensitivity,
+    string Name,
+    string Hint,
+    double BusyThreshold,
+    int ChannelTolerance,
+    int BusySamples,
+    int ChangedSamples)
+{
+    /// <summary>변화 임계치를 백분율 문자열로. 예: 0.025 → "2.5%".</summary>
+    public string ThresholdPercentText =>
+        (BusyThreshold * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>우클릭 메뉴에 보여 줄 이름. 예: "보통 (2.5% · 기본)".</summary>
+    public string MenuHeader => $"{Name} ({ThresholdPercentText} · {Hint})";
+}
+
+/// <summary>감도 프리셋별 판정 값 모음. 기본은 <see cref="AlertSensitivity.Normal"/>(보통).</summary>
+public static class AlertSensitivityPresets
+{
+    /// <summary>새 영역·옛 저장 파일에 쓰는 기본 감도.</summary>
+    public const AlertSensitivity Default = AlertSensitivity.Normal;
+
+    public static AlertSensitivityPreset Get(AlertSensitivity sensitivity) => sensitivity switch
+    {
+        AlertSensitivity.High => new(AlertSensitivity.High, "민감", "작은 버튼용", 0.008, 10, 2, 2),
+        AlertSensitivity.Low => new(AlertSensitivity.Low, "둔감", "넓은 화면용", 0.05, 24, 3, 3),
+        _ => new(AlertSensitivity.Normal, "보통", "기본", 0.025, 16, 3, 2),
+    };
+
+    /// <summary>모르는 값이면 기본 감도(Normal)로 되돌린다.</summary>
+    public static AlertSensitivity Normalize(AlertSensitivity sensitivity) =>
+        Enum.IsDefined(sensitivity) ? sensitivity : Default;
+}
+
 /// <summary>
 /// 목적지 안에서 알림을 감시할 영역(ROI).
 /// 액자(표시 크기 포함) 영역 기준 정규화 좌표(0~1, 좌상단 원점)라서
@@ -30,6 +79,12 @@ public sealed class WatchRegion
     /// <summary>알림 방식. 기본은 Settled(움직임이 멈추면 알림), Changed는 반전 옵션(바뀌면 알림).</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public AlertMode Mode { get; set; } = AlertMode.Settled;
+
+    /// <summary>
+    /// 알림 감지 감도. 기본은 Normal(보통) — 옛 저장 파일에 이 필드가 없어도 Normal로 읽힌다.
+    /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public AlertSensitivity Sensitivity { get; set; } = AlertSensitivityPresets.Default;
 
     /// <summary>좌표가 0~1 범위 안이고 최소 크기 이상인지.</summary>
     [JsonIgnore]
@@ -74,13 +129,14 @@ public sealed class WatchRegion
             return null;
         if (!Enum.IsDefined(region.Mode))
             region.Mode = AlertMode.Settled;
+        region.Sensitivity = AlertSensitivityPresets.Normalize(region.Sensitivity);
         return region;
     }
 
     /// <summary>같은 값을 가진 복사본.</summary>
     public WatchRegion Clone() => new()
     {
-        X = X, Y = Y, W = W, H = H, Enabled = Enabled, Mode = Mode,
+        X = X, Y = Y, W = W, H = H, Enabled = Enabled, Mode = Mode, Sensitivity = Sensitivity,
     };
 }
 

@@ -375,4 +375,99 @@ public class AlertStateMachineTests
             SettleDuration = TimeSpan.FromSeconds(settleSeconds),
         }));
     }
+
+    private static AlertStateMachine CreateFromSensitivity(AlertSensitivity sensitivity, AlertMode mode = AlertMode.Settled)
+    {
+        AlertSensitivityPreset preset = AlertSensitivityPresets.Get(sensitivity);
+        return new AlertStateMachine(new AlertStateMachineOptions
+        {
+            Mode = mode,
+            BusyThreshold = preset.BusyThreshold,
+            BusySamples = preset.BusySamples,
+            ChangedSamples = preset.ChangedSamples,
+        });
+    }
+
+    // 기본 감도(보통, 2.5%)에서는 0.5% 미세 변화를 변화로 보지 않아 Busy에 들어가지 않는다.
+    [Fact]
+    public void NormalSensitivity_IgnoresTinyHalfPercentChanges()
+    {
+        var machine = CreateFromSensitivity(AlertSensitivity.Normal);
+        int settled = 0;
+        machine.Settled += () => settled++;
+
+        machine.OnSample(Quiet, Sec(0)); // 기준
+        for (int i = 1; i <= 10; i++)
+            machine.OnSample(0.005, Sec(i)); // 0.5% 변화가 계속돼도 기본 감도에서는 무변화
+
+        Assert.Equal(AlertState.Idle, machine.State);
+        Assert.Equal(0, settled);
+
+        // 2.5% 이상 변화가 3회 연속이면 Busy에 들어간다.
+        machine.OnSample(0.025, Sec(11));
+        machine.OnSample(0.025, Sec(12));
+        Assert.Equal(AlertState.Idle, machine.State);
+        machine.OnSample(0.025, Sec(13));
+        Assert.Equal(AlertState.Busy, machine.State);
+    }
+
+    // 민감(0.8%)은 1% 변화가 2회 연속이면 Busy, 더 작은 0.5%는 무시한다.
+    [Fact]
+    public void HighSensitivity_EntersBusyOnOnePercentChangesAfterTwoSamples()
+    {
+        var machine = CreateFromSensitivity(AlertSensitivity.High);
+        machine.OnSample(Quiet, Sec(0));
+        machine.OnSample(0.005, Sec(1));
+        machine.OnSample(0.005, Sec(2));
+        Assert.Equal(AlertState.Idle, machine.State);
+
+        machine.OnSample(0.01, Sec(3));
+        Assert.Equal(AlertState.Idle, machine.State);
+        machine.OnSample(0.01, Sec(4));
+        Assert.Equal(AlertState.Busy, machine.State);
+    }
+
+    // 둔감(5%)은 2.5% 변화를 무시하고 5% 변화가 3회 연속이면 Busy에 들어간다.
+    [Fact]
+    public void LowSensitivity_IgnoresHalfNormalChangesAndNeedsThreeSamples()
+    {
+        var machine = CreateFromSensitivity(AlertSensitivity.Low);
+        machine.OnSample(Quiet, Sec(0));
+        for (int i = 1; i <= 5; i++)
+            machine.OnSample(0.025, Sec(i));
+        Assert.Equal(AlertState.Idle, machine.State);
+
+        machine.OnSample(0.05, Sec(6));
+        machine.OnSample(0.05, Sec(7));
+        Assert.Equal(AlertState.Idle, machine.State);
+        machine.OnSample(0.05, Sec(8));
+        Assert.Equal(AlertState.Busy, machine.State);
+    }
+
+    // Changed 모드에서도 기본 감도(보통)는 0.5% 변화에 알리지 않는다.
+    [Fact]
+    public void NormalSensitivity_ChangedMode_IgnoresHalfPercentChanges()
+    {
+        var machine = CreateFromSensitivity(AlertSensitivity.Normal, AlertMode.Changed);
+        int changed = 0;
+        machine.Changed += () => changed++;
+
+        machine.OnSample(Quiet, Sec(0));
+        for (int i = 1; i <= 10; i++)
+            machine.OnSample(0.005, Sec(i));
+
+        Assert.Equal(0, changed);
+    }
+
+    // 옵션 기본값은 기본 감도(보통) 프리셋과 같다.
+    [Fact]
+    public void DefaultOptions_MatchNormalPreset()
+    {
+        var options = new AlertStateMachineOptions();
+        AlertSensitivityPreset normal = AlertSensitivityPresets.Get(AlertSensitivity.Normal);
+
+        Assert.Equal(normal.BusyThreshold, options.BusyThreshold, 9);
+        Assert.Equal(normal.BusySamples, options.BusySamples);
+        Assert.Equal(normal.ChangedSamples, options.ChangedSamples);
+    }
 }

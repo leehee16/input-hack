@@ -41,10 +41,27 @@ public partial class MainWindow
         modes.Items.Add(settled);
         modes.Items.Add(changed);
 
+        AlertSensitivity current = region?.Sensitivity ?? AlertSensitivityPresets.Default;
+        var sensitivities = new MenuItem { Header = "알림 감도", IsEnabled = region is not null };
+        foreach (AlertSensitivity sensitivity in new[]
+                 { AlertSensitivity.High, AlertSensitivity.Normal, AlertSensitivity.Low })
+        {
+            AlertSensitivityPreset preset = AlertSensitivityPresets.Get(sensitivity);
+            var option = new MenuItem
+            {
+                Header = preset.MenuHeader,
+                IsCheckable = true,
+                IsChecked = current == sensitivity,
+            };
+            option.Click += (_, _) => SetAlertSensitivity(destination, sensitivity);
+            sensitivities.Items.Add(option);
+        }
+
         menu.Items.Add(designate);
         menu.Items.Add(clear);
         menu.Items.Add(toggle);
         menu.Items.Add(modes);
+        menu.Items.Add(sensitivities);
     }
 
     /// <summary>
@@ -119,6 +136,17 @@ public partial class MainWindow
             return;
         region.Mode = mode;
         // 알림 방식이 바뀌면 새 옵션(Mode)으로 판정기를 다시 만든다.
+        RemoveAlertSampler(destination);
+        SaveState();
+        RebuildIcons();
+    }
+
+    private void SetAlertSensitivity(Destination destination, AlertSensitivity sensitivity)
+    {
+        if (destination.AlertRegion is not { } region)
+            return;
+        region.Sensitivity = AlertSensitivityPresets.Normalize(sensitivity);
+        // 감도가 바뀌면 임계치·허용치·연속 횟수가 달라지므로 판정기·트래커를 새로 시작한다.
         RemoveAlertSampler(destination);
         SaveState();
         RebuildIcons();
