@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -39,7 +38,6 @@ public partial class MainWindow
         public int RoiHeight { get; set; }
         public long LastWebSampleStartedAt { get; set; }
         public int WebSampleIntervalMs { get; set; } = IdleWebSampleIntervalMs;
-        public bool LastWebCaptureClipped { get; set; }
     }
 
     /// <summary>
@@ -313,23 +311,17 @@ public partial class MainWindow
                 return;
 
             bool wasVisible = view.IsVisible;
-            (byte[]? png, bool clipped) = wasVisible
-                ? (await CaptureVisibleWebAsync(core), false)
-                : await CaptureHiddenWebAsync(core, region);
+            byte[]? png = wasVisible
+                ? await CaptureVisibleWebAsync(core)
+                : await CaptureHiddenWebAsync(core);
             if (png is null || png.Length == 0 || _closed || version != sampler.Version)
                 return;
 
-            (byte[]? buffer, int width, int height) = await Task.Run(() => DecodeWebRoi(png, clipped ? null : region));
+            (byte[]? buffer, int width, int height) = await Task.Run(() => DecodeWebRoi(png, region));
             if (buffer is null || version != sampler.Version ||
                 !CanSampleWebAlert(destination, sampler) || view.IsVisible != wasVisible)
                 return;
 
-            if (clipped != sampler.LastWebCaptureClipped)
-            {
-                sampler.LastWebCaptureClipped = clipped;
-                sampler.Tracker.Reset();
-                sampler.Machine.Reset();
-            }
             double ratio = ApplyAlertSample(sampler, buffer, width, height);
             // 첫 변화부터 자주 확인해 Busy 진입과 Changed 모드의 연속 샘플을 놓치지 않는다.
             sampler.WebSampleIntervalMs = sampler.Machine.State == AlertState.Busy ||
@@ -359,33 +351,13 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 다른 탭 뒤에 숨겨진(collapsed) WebView2는 DevTools의 Page.captureScreenshot으로 그린다.
-    /// 현재 뷰포트의 ROI를 문서 좌표로 바꿔 필요한 영역의 PNG만 받는다.
-    /// 레이아웃 정보가 준비되지 않았으면 이전처럼 전체 뷰포트를 받아 잘라낸다.
+    /// 다른 탭 뒤에 숨겨진(collapsed) WebView2는 DevTools의 Page.captureScreenshot으로 현재 뷰포트 전체를 받는다.
+    /// 여기에 clip을 넘기면 WebView2가 그 영역 크기로 렌더링 표면을 바꿔 버려, 숨긴 탭을 다시 표시할 때
+    /// 클립 영역만 그려지고 나머지가 빈 화면으로 남는다. 그래서 항상 전체 프레임을 받은 뒤
+    /// <see cref="DecodeWebRoi"/>에서 C# 메모리(비트맵 크롭)로 ROI만 잘라낸다.
     /// </summary>
-    private static async Task<(byte[]? Png, bool Clipped)> CaptureHiddenWebAsync(
-        CoreWebView2 core, WatchRegion region)
-    {
-        string metrics = await core.CallDevToolsProtocolMethodAsync("Page.getLayoutMetrics", "{}")
-            .WaitAsync(AlertCaptureTimeout);
-        using JsonDocument layout = JsonDocument.Parse(metrics);
-        string? clippedParameters = GetWebClipParameters(layout.RootElement, region);
-        if (clippedParameters is not null)
-        {
-            try
-            {
-                byte[]? clipped = await CaptureDevToolsScreenshotAsync(core, clippedParameters);
-                if (clipped is { Length: > 0 })
-                    return (clipped, true);
-            }
-            catch (COMException)
-            {
-                // 클립을 지원하지 않는 렌더링 상태에서는 기존 경로로 재시도한다.
-            }
-        }
-
-        return (await CaptureDevToolsScreenshotAsync(core, "{\"format\":\"png\"}"), false);
-    }
+    private static Task<byte[]?> CaptureHiddenWebAsync(CoreWebView2 core) =>
+        CaptureDevToolsScreenshotAsync(core, "{\"format\":\"png\"}");
 
     private static async Task<byte[]?> CaptureDevToolsScreenshotAsync(CoreWebView2 core, string parameters)
     {
@@ -398,36 +370,7 @@ public partial class MainWindow
         return Convert.FromBase64String(base64);
     }
 
-    private static string? GetWebClipParameters(JsonElement layout, WatchRegion region)
-    {
-        if (!layout.TryGetProperty("cssVisualViewport", out JsonElement viewport))
-            return null;
-
-        double pageX = viewport.GetProperty("pageX").GetDouble();
-        double pageY = viewport.GetProperty("pageY").GetDouble();
-        double width = viewport.GetProperty("clientWidth").GetDouble();
-        double height = viewport.GetProperty("clientHeight").GetDouble();
-        double scale = viewport.GetProperty("scale").GetDouble();
-        double zoom = viewport.TryGetProperty("zoom", out JsonElement zoomValue) ? zoomValue.GetDouble() : 1;
-        if (width <= 0 || height <= 0 || scale <= 0 || zoom <= 0)
-            return null;
-
-        // 레이아웃 정보는 CSS 픽셀, 캡처 클립은 DIP를 받는다.
-        return JsonSerializer.Serialize(new
-        {
-            format = "png",
-            clip = new
-            {
-                x = (pageX + region.X * width) * zoom,
-                y = (pageY + region.Y * height) * zoom,
-                width = Math.Min(region.W, 1 - region.X) * width * zoom,
-                height = Math.Min(region.H, 1 - region.Y) * height * zoom,
-                scale,
-            },
-        });
-    }
-
-    /// <summary>PNG를 BGRA8로 디코딩한다. 전체 프레임인 경우에만 ROI를 잘라낸다.</summary>
+    /// <summary>전체 프레임 PNG를 BGRA8로 디코딩하고 ROI 픽셀만 잘라낸다.</summary>
     private static (byte[]? Buffer, int Width, int Height) DecodeWebRoi(byte[] png, WatchRegion? region)
     {
         try

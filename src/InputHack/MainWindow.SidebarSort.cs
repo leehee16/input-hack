@@ -83,13 +83,15 @@ public partial class MainWindow
         return ApplySidebarChildOrder(ordered);
     }
 
-    private List<Destination> OrderSidebarGroup(bool inTabGroup, HashSet<Destination> running) =>
-        _state.Destinations
-            .Where(destination => destination.InTabGroup == inTabGroup && _sidebarRows.ContainsKey(destination))
-            .OrderByDescending(destination => running.Contains(destination))
-            .ThenBy(destination => _activity.TryGetValue(destination, out DestinationActivity? activity)
-                ? activity.LastViewed : long.MaxValue)
-            .ToList();
+    private List<Destination> OrderSidebarGroup(bool inTabGroup, HashSet<Destination> running)
+    {
+        var lastViewed = new Dictionary<Destination, long>(_activity.Count);
+        foreach ((Destination destination, DestinationActivity activity) in _activity)
+            lastViewed[destination] = activity.LastViewed;
+        return SidebarWheelLayout.OrderGroup(
+            _state.Destinations.Where(destination => _sidebarRows.ContainsKey(destination)),
+            inTabGroup, running, lastViewed);
+    }
 
     private bool ApplySidebarChildOrder(List<Destination> ordered)
     {

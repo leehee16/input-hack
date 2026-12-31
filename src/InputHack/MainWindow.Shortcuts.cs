@@ -125,17 +125,13 @@ public partial class MainWindow
 
     private async Task CycleDestinationAsync(int direction)
     {
-        var destinations = _runningDestinations;
-        int count = destinations.Count;
-        if (count == 0)
+        // 다음/이전 단축키는 Tab 강제 키와 같이 Tab 전환 그룹(InTabGroup)의 실행 중인 목적지만 순환한다.
+        // 제외 그룹 탭은 건너뛰고, 제외 그룹을 보고 있었다면 첫 항목(다음)/마지막 항목(이전)으로 간다.
+        List<Destination> destinations = DestinationCycle.TabGroupTargets(_runningDestinations);
+        Destination? target = DestinationCycle.NextTarget(destinations, _requestedDestination ?? _active, direction);
+        if (target is null)
             return;
-
-        Destination? selected = _requestedDestination ?? _active;
-        int current = selected is null ? -1 : destinations.IndexOf(selected);
-        int next = current < 0
-            ? (direction > 0 ? 0 : count - 1)
-            : (current + direction + count) % count;
-        await ActivateFromShortcutAsync(destinations[next]);
+        await ActivateFromShortcutAsync(target);
     }
 
     private Task ActivateFromShortcutAsync(Destination target) => ActivateAsync(target, allowLaunch: false);

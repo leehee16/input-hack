@@ -18,6 +18,7 @@
     <Compile Include="../../src/InputHack/Destination.cs" Link="Destination.cs" />
     <Compile Include="../../src/InputHack/WatchRoiMapper.cs" Link="WatchRoiMapper.cs" />
     <Compile Include="../../src/InputHack/SidebarWheelLayout.cs" Link="SidebarWheelLayout.cs" />
+    <Compile Include="../../src/InputHack/DestinationCycle.cs" Link="DestinationCycle.cs" />
     <Compile Include="../../src/InputHack/WebUnreadBadge.cs" Link="WebUnreadBadge.cs" />
     <Compile Include="../../src/InputHack/ReleaseHistoryParser.cs" Link="ReleaseHistoryParser.cs" />
   </ItemGroup>
