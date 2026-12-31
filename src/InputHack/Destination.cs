@@ -4,6 +4,10 @@ namespace InputHack;
 public sealed class Destination
 {
     public string Name { get; set; } = "";
+    /// <summary>목적지 종류: "app"(윈도우 앱, 액자에 넣음) 또는 "web"(내장 브라우저).</summary>
+    public string Kind { get; set; } = "app";
+    /// <summary>웹 목적지 주소. Kind가 "web"일 때 쓴다.</summary>
+    public string Url { get; set; } = "";
     /// <summary>등록할 때 본 창 제목. 창을 다시 찾을 때 정확 일치를 우선한다.</summary>
     public string WindowTitle { get; set; } = "";
     /// <summary>
@@ -15,6 +19,8 @@ public sealed class Destination
     /// <summary>실행 파일 전체 경로. 창 찾기와 실행의 기준이다.</summary>
     public string ExePath { get; set; } = "";
     public string Arguments { get; set; } = "";
+
+    public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>저장 파일 전체 모양.</summary>
