@@ -1,0 +1,121 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace InputHack;
+
+public partial class MainWindow
+{
+    /// <summary>
+    /// 목적지 우클릭 메뉴에 알림 영역(ROI) 항목을 붙인다.
+    /// 배치창(레이아웃) 목적지는 이번 범위에서 제외한다.
+    /// </summary>
+    private void AddAlertMenuItems(ContextMenu menu, Destination destination)
+    {
+        if (destination.IsLayout)
+            return;
+
+        WatchRegion? region = destination.AlertRegion;
+
+        var designate = new MenuItem { Header = region is null ? "알림 영역 지정…" : "알림 영역 변경…" };
+        designate.Click += async (_, _) => await ChooseAlertRegionAsync(destination);
+
+        var clear = new MenuItem { Header = "알림 영역 해제", IsEnabled = region is not null };
+        clear.Click += (_, _) => ClearAlertRegion(destination);
+
+        var toggle = new MenuItem
+        {
+            Header = region is { Enabled: true } ? "알림 끄기" : "알림 켜기",
+            IsEnabled = region is not null,
+        };
+        toggle.Click += (_, _) => ToggleAlertEnabled(destination);
+
+        var modes = new MenuItem { Header = "알림 방식", IsEnabled = region is not null };
+        var settled = new MenuItem
+        {
+            Header = "움직임이 멈추면 알림 (Settled)",
+            IsCheckable = true,
+            IsChecked = region is null || region.Mode == AlertMode.Settled,
+        };
+        settled.Click += (_, _) => SetAlertMode(destination, AlertMode.Settled);
+        var changed = new MenuItem
+        {
+            Header = "변화가 생기면 알림 (Changed)",
+            IsCheckable = true,
+            IsChecked = region is { Mode: AlertMode.Changed },
+        };
+        changed.Click += (_, _) => SetAlertMode(destination, AlertMode.Changed);
+        modes.Items.Add(settled);
+        modes.Items.Add(changed);
+
+        menu.Items.Add(designate);
+        menu.Items.Add(clear);
+        menu.Items.Add(toggle);
+        menu.Items.Add(modes);
+    }
+
+    /// <summary>
+    /// 목적지를 액자에 표시한 뒤 그 위에 오버레이를 띄워 드래그로 알림 영역을 지정받는다.
+    /// 결과는 0~1 정규화 영역으로 목적지에 저장하고 destinations.json에 바로 쓴다.
+    /// </summary>
+    private async Task ChooseAlertRegionAsync(Destination destination)
+    {
+        if (_closed || destination.IsLayout || !_state.Destinations.Contains(destination))
+            return;
+        if (WindowState == WindowState.Minimized)
+            return;
+
+        // 오버레이가 액자 영역에 맞춰 덮으려면 목적지가 액자에 표시된 상태여야 한다.
+        await ActivateAsync(destination);
+        if (_closed || _active != destination || WindowState == WindowState.Minimized ||
+            PresentationSource.FromVisual(FrameGrid) is null)
+            return;
+
+        Rect bounds = GetPhysicalTileBounds(0, destination);
+        if (bounds.Width < 2 || bounds.Height < 2)
+            return;
+
+        var dialog = new RegionSelectWindow(destination.DisplayName, destination.AlertRegion, bounds)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        if (dialog.RegionRemoved)
+            destination.AlertRegion = null;
+        else if (dialog.Region is { } region)
+            destination.AlertRegion = region;
+        else
+            return;
+
+        SaveState();
+        RebuildIcons();
+    }
+
+    private void ClearAlertRegion(Destination destination)
+    {
+        if (destination.AlertRegion is null)
+            return;
+        destination.AlertRegion = null;
+        SaveState();
+        RebuildIcons();
+    }
+
+    private void ToggleAlertEnabled(Destination destination)
+    {
+        if (destination.AlertRegion is not { } region)
+            return;
+        region.Enabled = !region.Enabled;
+        SaveState();
+        RebuildIcons();
+    }
+
+    private void SetAlertMode(Destination destination, AlertMode mode)
+    {
+        if (destination.AlertRegion is not { } region)
+            return;
+        region.Mode = mode;
+        SaveState();
+        RebuildIcons();
+    }
+}

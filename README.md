@@ -39,6 +39,17 @@
   누적 시간에는 실제로 목적지를 보고 있던 시간만 더한다. 사이드바 하단의 **설정 → 사용 기록**에서 목적지별 시작·종료 시각과 사용 시간을 확인할 수 있으며, 기록은 재실행 후에도 남는다.
   목적지에 확인할 알림이 켜지면 그 점이 빨간색이 되고, 그 목적지를 다시 보면 원래 색으로 돌아간다.
   (알림을 자동으로 켜는 감시는 목적지별 지정 영역의 변화 감지 기능과 함께 연결할 예정이다.)
+- **알림 영역(ROI)**: 목적지 아이콘 오른쪽 클릭 메뉴에서 **알림 영역 지정…**을 고르면 그 목적지가 액자에 표시되고,
+  그 위에 반투명 오버레이가 뜬다. 알림을 감시할 부분을 마우스로 드래그한 뒤 **저장**(또는 Enter)을 누르면
+  액자 영역(칸 안 표시 크기 포함) 기준 0~1 정규화 좌표(X, Y, W, H)가 `destinations.json`의 `AlertRegion`에 저장된다.
+  오버레이 아래쪽 패널에서 알림 방식 — **움직임이 멈추면 알림(Settled, 기본)** 또는 **변화가 생기면 알림(Changed)** — 을 고르고,
+  Esc로 취소하거나 **해제**로 영역을 지울 수 있다(너무 작은 선택은 오클릭으로 보고 무시).
+  이미 지정된 영역은 점선으로 미리 보이고 다시 그릴 수 있다.
+  좌표가 창 크기·DPI·칸 배치와 무관한 비율이라, 창 크기나 DPI, 배치창 칸이 바뀌어도 같은 화면 부위를 가리킨다.
+  우클릭 메뉴에서 **알림 영역 변경…**, **알림 영역 해제**, **알림 켜기/끄기**, **알림 방식**을 바꿀 수 있고,
+  알림 영역이 있는 목적지는 아이콘 툴팁에 "알림 영역 지정됨"과 켜짐/꺼짐·방식이 표시된다.
+  배치창(레이아웃) 목적지는 이번 범위에서 제외한다(칸별 ROI는 후속).
+  옛 `destinations.json`에 `AlertRegion`이 없어도 오류 없이 “영역 없음·꺼짐”으로 읽히고, 범위 밖 좌표·0 이하 크기는 로드 때 지운다.
 - 아이콘 오른쪽 클릭 메뉴에서 탭 이름과 이미지를 바꾸거나 기본값으로 복원하고, 등록을 해제할 수 있다.
   사용자 지정 이미지는 작은 PNG로 변환해 등록 정보에 저장한다.
 - 사이드바의 **＋ 배치창**으로 별도 탭을 만들 수 있다. **배치 설정**에서 1~4칸을 고르고
@@ -79,16 +90,23 @@
   제목 정보 없이 실행 파일만 등록한 경우에만 같은 실행 파일 첫 창을 쓴다.
 - 앱 아이콘은 `SHGetFileInfo`로 실행 파일에서 추출한다.
 - 액자 안쪽의 화면 좌표를 물리 픽셀로 얻고, 앱 창의 보이는 테두리가 그 영역에 맞도록 이동한다.
+- 알림 영역(`WatchRegion`)은 `AlertRegion`으로 목적지에 붙어 `destinations.json`에 `X/Y/W/H`(0~1), `Enabled`, `Mode`("Settled"/"Changed" 문자열)로 저장된다.
+  오버레이 창(`RegionSelectWindow`)은 `GetPhysicalTileBounds`로 얻은 액자 안 표시 영역(물리 픽셀, `FrameScalePercent` 반영)에
+  `SetWindowPos`로 정확히 맞춰 열리고, 캔버스 안에서 드래그한 픽셀 사각형을 그 영역 크기로 나눠 0~1로 정규화한다.
 
 ```
 src/InputHack/
   InputHack.csproj
   App.xaml / App.xaml.cs
   MainWindow.xaml / .xaml.cs   아이콘 줄 + 액자, 등록/실행/상태 표시
+  MainWindow.Alerts.cs         알림 영역(ROI) 우클릭 메뉴·오버레이 연결·저장
   RegisterWindow.xaml / .xaml.cs  열린 창 목록에서 등록
+  RegionSelectWindow.xaml / .xaml.cs  알림 영역 드래그 지정 오버레이
   WindowFinder.cs              창 열거·찾기·이동·아이콘 추출
   NativeMethods.cs             Win32 P/Invoke
-  Destination.cs               저장 모양
+  Destination.cs               저장 모양 — 목적지·알림 영역(WatchRegion)
+  AlertStateMachine.cs         Idle→Busy→Settled 알림 판정기·AlertMode
+  PixelChangeComparer.cs       프레임 픽셀 변화율 헬퍼
 ```
 
 ## 빌드
