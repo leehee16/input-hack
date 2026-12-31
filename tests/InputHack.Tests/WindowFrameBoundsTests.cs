@@ -51,8 +51,8 @@ public sealed class WindowFrameBoundsTests
     {
         // 왼쪽 inset만 32px 초과로 비정상 — 왼쪽 보정은 0, 나머지 정상 면(우 7, 하 7)은 그대로 적용.
         var tile = R(100, 50, 900, 650);
-        var window = R(0, 0, 1000, 800);
-        var visible = R(hugeLeftInset, 0, 993, 793);
+        var window = R(0, 0, 2000, 800);
+        var visible = R(hugeLeftInset, 0, 1993, 793);
 
         WindowFrameBounds.Rect target =
             WindowFrameBounds.ExpandForInvisibleBorders(tile, window, visible, dwmSucceeded: true);
