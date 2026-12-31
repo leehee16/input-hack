@@ -3,26 +3,102 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="목적지 등록"
         Width="560" Height="540"
+        MinWidth="410" MinHeight="340"
+        Background="#10141B" Foreground="#EDF2FA"
+        FontFamily="Segoe UI, Malgun Gothic"
+        UseLayoutRounding="True"
         WindowStartupLocation="CenterOwner">
-    <DockPanel Margin="12">
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <TextBlock Text="웹 주소로 등록 (내장 브라우저)" FontWeight="Bold" Margin="0,0,0,6"/>
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Content="주소 등록" Click="RegisterUrl_Click"
-                        Padding="10,5" Margin="8,0,0,0"/>
-                <TextBox x:Name="UrlBox" Padding="6,5"
-                         ToolTip="예: https://claude.ai"/>
-            </DockPanel>
-            <TextBlock Text="주소를 넣으면 웹 목적지가 됩니다. 로그인은 프로그램 전용 프로필에 저장됩니다."
-                       Foreground="#666666" FontSize="11" Margin="0,4,0,0"/>
-        </StackPanel>
-        <TextBlock DockPanel.Dock="Top" Text="열린 창에서 고르기 (윈도우 앱)" FontWeight="Bold" Margin="0,0,0,8"/>
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush" Color="#171D27"/>
+        <SolidColorBrush x:Key="EdgeBrush" Color="#303A49"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#92B7FF"/>
+        <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#263C60"/>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="#EDF2FA"/>
+            <Setter Property="BorderBrush" Value="{StaticResource EdgeBrush}"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderThickness="1"
+                                BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#5374A9"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="#EDF2FA"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Surface" Padding="{TemplateBinding Padding}" CornerRadius="5"
+                                BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#222D3D"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="18">
+        <Border DockPanel.Dock="Top" Margin="0,0,0,16" Padding="12"
+                Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
+                BorderThickness="1" CornerRadius="8">
+            <StackPanel>
+                <TextBlock Text="웹 주소" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="주소 등록" Click="RegisterUrl_Click"
+                            Background="{StaticResource AccentSurfaceBrush}" Margin="8,0,0,0"/>
+                    <TextBox x:Name="UrlBox" Padding="8,5" Background="#10141B" Foreground="#EDF2FA"
+                             BorderBrush="{StaticResource EdgeBrush}" CaretBrush="#EDF2FA"
+                             AutomationProperties.Name="웹 주소" ToolTip="예: https://claude.ai"/>
+                </DockPanel>
+                <TextBlock Text="로그인은 프로그램 전용 프로필에 저장됩니다."
+                           Foreground="#AEBACB" FontSize="12" Margin="0,7,0,0"/>
+            </StackPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+            <TextBlock DockPanel.Dock="Right" Text="두 번 눌러 등록" Foreground="#AEBACB"
+                       FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Text="열린 창" FontWeight="SemiBold" FontSize="14"/>
+        </DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                     HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button Content="실행 파일로 등록…" Click="BrowseExe_Click" Padding="10,5" Margin="0,0,8,0"/>
-            <Button Content="새로고침" Click="Refresh_Click" Padding="10,5" Margin="0,0,8,0"/>
-            <Button Content="취소" IsCancel="True" Padding="10,5"/>
+            <Button Content="실행 파일로 등록…" Click="BrowseExe_Click" Margin="0,0,8,0"/>
+            <Button Content="새로고침" Click="Refresh_Click" Margin="0,0,8,0"/>
+            <Button Content="취소" IsCancel="True"/>
         </StackPanel>
-        <ListBox x:Name="WindowList" MouseDoubleClick="WindowList_MouseDoubleClick"/>
+        <ListBox x:Name="WindowList" MouseDoubleClick="WindowList_MouseDoubleClick"
+                 AutomationProperties.Name="열린 창 목록"
+                 Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
+                 Padding="3"/>
     </DockPanel>
 </Window>

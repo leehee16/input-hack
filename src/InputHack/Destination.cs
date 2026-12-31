@@ -19,6 +19,7 @@ public sealed class Destination
     /// <summary>실행 파일 전체 경로. 창 찾기와 실행의 기준이다.</summary>
     public string ExePath { get; set; } = "";
     public string Arguments { get; set; } = "";
+    public string? CustomIconPng { get; set; }
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
 }

@@ -100,53 +100,65 @@ public static class WindowFinder
             w => w.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static bool IsRunning(Destination destination, IntPtr excludeHandle) =>
-        FindDestination(destination, excludeHandle) is not null;
-
-    /// <summary>
-    /// 창을 액자 좌표/크기(물리 픽셀)로 옮기고 앞으로 가져온다.
-    /// 최대화·최소화 상태면 먼저 풀고 크기를 강제한다.
-    /// 실제로 액자 크기가 됐는지 확인해 돌려준다.
-    /// </summary>
-    public static bool MoveIntoFrame(IntPtr hWnd, Rect framePhysical, bool foreground = true)
+    internal static bool MoveIntoFrame(IntPtr handle, Rect frame, bool restore)
     {
-        if (!NativeMethods.IsWindow(hWnd))
+        if (restore && (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle)))
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
+
+        int left = (int)Math.Round(frame.Left);
+        int top = (int)Math.Round(frame.Top);
+        int right = (int)Math.Round(frame.Right);
+        int bottom = (int)Math.Round(frame.Bottom);
+
+        if (!NativeMethods.GetWindowRect(handle, out NativeMethods.RECT outer))
             return false;
-        if (NativeMethods.IsIconic(hWnd) || NativeMethods.IsZoomed(hWnd))
-            NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+        // The compositor can report the preceding frame during a move. Use its
+        // border thickness for alignment and verify the result with GetWindowRect.
+        NativeMethods.RECT visible = VisibleBounds(handle, outer);
+        left += Math.Clamp(outer.Left - visible.Left, -32, 0);
+        top += Math.Clamp(outer.Top - visible.Top, -32, 0);
+        right += Math.Clamp(outer.Right - visible.Right, 0, 32);
+        bottom += Math.Clamp(outer.Bottom - visible.Bottom, 0, 32);
 
-        int x = (int)Math.Round(framePhysical.X);
-        int y = (int)Math.Round(framePhysical.Y);
-        int width = (int)Math.Round(framePhysical.Width);
-        int height = (int)Math.Round(framePhysical.Height);
+        bool Matches(NativeMethods.RECT rect) =>
+            Math.Abs(rect.Left - left) <= 1 && Math.Abs(rect.Top - top) <= 1 &&
+            Math.Abs(rect.Right - right) <= 1 && Math.Abs(rect.Bottom - bottom) <= 1;
 
-        for (int attempt = 0; attempt < 2; attempt++)
-        {
-            uint flags = NativeMethods.SWP_SHOWWINDOW |
-                (foreground ? 0 : NativeMethods.SWP_NOACTIVATE);
-            NativeMethods.SetWindowPos(
-                hWnd, NativeMethods.HWND_TOPMOST, x, y, width, height, flags);
-            if (FitsFrame(hWnd, x, y, width, height))
-                break;
-            // 크기를 거부하면 최대화가 다시 걸렸을 수 있어 풀고 한 번 더 강제한다.
-            if (NativeMethods.IsZoomed(hWnd))
-                NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
-        }
-        if (foreground)
-            NativeMethods.SetForegroundWindow(hWnd);
-        return FitsFrame(hWnd, x, y, width, height);
+        return Matches(outer) ||
+            (NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, right - left, bottom - top,
+                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOZORDER) &&
+             NativeMethods.GetWindowRect(handle, out outer) && Matches(outer));
     }
 
-    /// <summary>창의 실제 위치/크기가 액자와 (몇 픽셀 오차 안에서) 같은지 본다.</summary>
-    private static bool FitsFrame(IntPtr hWnd, int x, int y, int width, int height)
+    internal static bool SetTransitionsDisabled(IntPtr handle, bool disabled) =>
+        SetDwmFlag(handle, NativeMethods.DWMWA_TRANSITIONS_FORCEDISABLED, disabled);
+
+    internal static bool SetCloaked(IntPtr handle, bool cloaked) =>
+        SetDwmFlag(handle, NativeMethods.DWMWA_CLOAK, cloaked);
+
+    private static bool SetDwmFlag(IntPtr handle, int attribute, bool enabled) =>
+        NativeMethods.DwmSetWindowAttribute(handle, attribute, enabled ? 1 : 0, sizeof(int)) == 0;
+
+    private static NativeMethods.RECT VisibleBounds(IntPtr handle, NativeMethods.RECT outer)
     {
-        if (!NativeMethods.GetWindowRect(hWnd, out NativeMethods.RECT rect))
-            return false;
-        const int tolerance = 4;
-        return Math.Abs(rect.Left - x) <= tolerance &&
-               Math.Abs(rect.Top - y) <= tolerance &&
-               Math.Abs(rect.Right - rect.Left - width) <= tolerance &&
-               Math.Abs(rect.Bottom - rect.Top - height) <= tolerance;
+        return NativeMethods.DwmGetWindowAttribute(handle, NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS,
+            out NativeMethods.RECT visible, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0 &&
+            visible.Right > visible.Left && visible.Bottom > visible.Top ? visible : outer;
+    }
+
+    internal static bool IsTopmost(IntPtr handle) =>
+        (NativeMethods.GetWindowLongPtr(handle, NativeMethods.GWL_EXSTYLE).ToInt64() &
+         NativeMethods.WS_EX_TOPMOST) != 0;
+
+    internal static void SetStacking(IntPtr handle, bool topmost, bool raise)
+    {
+        const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE;
+        if (IsTopmost(handle) != topmost)
+            NativeMethods.SetWindowPos(handle, topmost ? NativeMethods.HWND_TOPMOST : NativeMethods.HWND_NOTOPMOST,
+                0, 0, 0, 0, flags);
+        if (raise)
+            NativeMethods.SetWindowPos(handle, topmost ? NativeMethods.HWND_TOPMOST : IntPtr.Zero,
+                0, 0, 0, 0, flags);
     }
 
     /// <summary>실행 파일 아이콘을 WPF 이미지로 가져온다. 실패하면 null.</summary>

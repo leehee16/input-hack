@@ -21,9 +21,6 @@ internal static class NativeMethods
     internal static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
-    internal static extern bool IsWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
     internal static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -32,6 +29,20 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmGetWindowAttribute(
+        IntPtr hWnd, int attribute, out RECT value, int size);
+
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmSetWindowAttribute(
+        IntPtr hWnd, int attribute, in int value, int size);
+
+    [DllImport("user32.dll")]
+    internal static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
+
+    [DllImport("user32.dll")]
+    internal static extern bool SetWindowPlacement(IntPtr hWnd, in WINDOWPLACEMENT placement);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct RECT
     {
@@ -39,6 +50,19 @@ internal static class NativeMethods
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPLACEMENT
+    {
+        public int Length;
+        public int Flags;
+        public int ShowCmd;
+        public int MinX;
+        public int MinY;
+        public int MaxX;
+        public int MaxY;
+        public RECT NormalPosition;
     }
 
     [DllImport("user32.dll")]
@@ -50,6 +74,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     internal static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     internal static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -66,11 +93,22 @@ internal static class NativeMethods
 
     internal const int GWL_EXSTYLE = -20;
     internal const long WS_EX_TOOLWINDOW = 0x00000080;
+    internal const long WS_EX_TOPMOST = 0x00000008;
+    internal const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+    internal const int DWMWA_CLOAK = 13;
+    internal const int WM_WINDOWPOSCHANGED = 0x0047;
+    internal const int SW_HIDE = 0;
+    internal const int SW_SHOWNOACTIVATE = 4;
+    internal const int SW_SHOWMINNOACTIVE = 7;
     internal const int SW_RESTORE = 9;
     internal const uint SWP_NOZORDER = 0x0004;
     internal const uint SWP_NOACTIVATE = 0x0010;
-    internal static readonly IntPtr HWND_TOPMOST = new(-1);
     internal const uint SWP_SHOWWINDOW = 0x0040;
+    internal static readonly IntPtr HWND_TOPMOST = new(-1);
+    internal static readonly IntPtr HWND_NOTOPMOST = new(-2);
+    internal const uint SWP_NOSIZE = 0x0001;
+    internal const uint SWP_NOMOVE = 0x0002;
     internal const uint SHGFI_ICON = 0x000000100;
     internal const uint SHGFI_LARGEICON = 0x000000000;
 
