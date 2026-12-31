@@ -115,8 +115,13 @@ public partial class MainWindow
 
     private async Task CycleDestinationAsync(int direction)
     {
-        // 모든 목적지가 한 목록이므로, 실행 중인 목적지를 화면 표시 순서대로 순환한다.
-        Destination? target = DestinationCycle.NextTarget(_runningDestinations, _requestedDestination ?? _active, direction);
+        // 화면 순서가 아니라 마지막으로 본 시각으로 고른다 — 현재 탭이 맨 아래에 놓여도
+        // 다음은 가장 오래 안 본 탭으로 가 실행 중인 탭 전체를 한 바퀴 돈다(두 탭 핑퐁 방지).
+        var lastViewed = new Dictionary<Destination, long>(_activity.Count);
+        foreach ((Destination destination, DestinationActivity activity) in _activity)
+            lastViewed[destination] = activity.LastViewed;
+        Destination? target = DestinationCycle.NextTarget(
+            _runningDestinations, _requestedDestination ?? _active, direction, lastViewed);
         if (target is null)
             return;
         await ActivateFromShortcutAsync(target);
