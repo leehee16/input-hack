@@ -110,32 +110,33 @@ public static class WindowFinder
         if (restore && (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle)))
             NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
 
-        int left = (int)Math.Round(frame.Left);
-        int top = (int)Math.Round(frame.Top);
-        int right = (int)Math.Round(frame.Right);
-        int bottom = (int)Math.Round(frame.Bottom);
+        var tile = new WindowFrameBounds.Rect(
+            (int)Math.Round(frame.Left), (int)Math.Round(frame.Top),
+            (int)Math.Round(frame.Right), (int)Math.Round(frame.Bottom));
 
         if (!NativeMethods.GetWindowRect(handle, out NativeMethods.RECT outer))
             return false;
-        // The compositor can report the preceding frame during a move. Use its
-        // border thickness for alignment and verify the result with GetWindowRect.
-        NativeMethods.RECT visible = VisibleBounds(handle, outer);
-        left += Math.Clamp(outer.Left - visible.Left, -32, 0);
-        top += Math.Clamp(outer.Top - visible.Top, -32, 0);
-        right += Math.Clamp(outer.Right - visible.Right, 0, 32);
-        bottom += Math.Clamp(outer.Bottom - visible.Bottom, 0, 32);
+        // GetWindowRect에는 보이지 않는 DWM 테두리(좌·우·하단 약 7~8px)가 포함된다.
+        // 그 두께만큼 창 사각형을 바깥으로 넓혀 보이는 테두리가 타일 안쪽에 딱 맞게 한다.
+        (NativeMethods.RECT visible, bool dwmSucceeded) = TryGetVisibleBounds(handle);
+        WindowFrameBounds.Rect target = WindowFrameBounds.ExpandForInvisibleBorders(
+            tile, ToFrameRect(outer), ToFrameRect(visible), dwmSucceeded);
 
         bool Matches(NativeMethods.RECT rect, bool allowSmallerBounds) =>
-            Math.Abs(rect.Left - left) <= 1 && Math.Abs(rect.Top - top) <= 1 &&
+            Math.Abs(rect.Left - target.Left) <= 1 && Math.Abs(rect.Top - target.Top) <= 1 &&
             (allowSmallerBounds
-                ? rect.Right > rect.Left && rect.Bottom > rect.Top && rect.Right <= right + 1 && rect.Bottom <= bottom + 1
-                : Math.Abs(rect.Right - right) <= 1 && Math.Abs(rect.Bottom - bottom) <= 1);
+                ? rect.Right > rect.Left && rect.Bottom > rect.Top && rect.Right <= target.Right + 1 && rect.Bottom <= target.Bottom + 1
+                : Math.Abs(rect.Right - target.Right) <= 1 && Math.Abs(rect.Bottom - target.Bottom) <= 1);
 
         return Matches(outer, false) ||
-            (NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, right - left, bottom - top,
+            (NativeMethods.SetWindowPos(handle, IntPtr.Zero, target.Left, target.Top,
+                target.Right - target.Left, target.Bottom - target.Top,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOZORDER) &&
              NativeMethods.GetWindowRect(handle, out outer) && Matches(outer, allowSmaller));
     }
+
+    private static WindowFrameBounds.Rect ToFrameRect(NativeMethods.RECT rect) =>
+        new(rect.Left, rect.Top, rect.Right, rect.Bottom);
 
     internal static bool SetTransitionsDisabled(IntPtr handle, bool disabled) =>
         SetDwmFlag(handle, NativeMethods.DWMWA_TRANSITIONS_FORCEDISABLED, disabled);
@@ -146,11 +147,11 @@ public static class WindowFinder
     private static bool SetDwmFlag(IntPtr handle, int attribute, bool enabled) =>
         NativeMethods.DwmSetWindowAttribute(handle, attribute, enabled ? 1 : 0, sizeof(int)) == 0;
 
-    private static NativeMethods.RECT VisibleBounds(IntPtr handle, NativeMethods.RECT outer)
+    private static (NativeMethods.RECT Bounds, bool Available) TryGetVisibleBounds(IntPtr handle)
     {
-        return NativeMethods.DwmGetWindowAttribute(handle, NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS,
-            out NativeMethods.RECT visible, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>()) == 0 &&
-            visible.Right > visible.Left && visible.Bottom > visible.Top ? visible : outer;
+        int hr = NativeMethods.DwmGetWindowAttribute(handle, NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS,
+            out NativeMethods.RECT visible, System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.RECT>());
+        return (visible, hr == 0);
     }
 
     internal static bool IsTopmost(IntPtr handle) =>

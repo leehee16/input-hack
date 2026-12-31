@@ -81,7 +81,7 @@
                             <Trigger Property="local:MainWindow.DestinationHover" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="#292929"/>
                             </Trigger>
-                            <!-- 현재 탭은 배경 톤(AccentSurfaceBrush)과 100% 스케일만으로 구분한다.
+                            <!-- 현재 탭은 배경 톤(AccentSurfaceBrush)으로만 구분한다. 모든 탭이 같은 크기·불투명도다.
                                  왼쪽 세로 선·외곽 핸들·테두리 같은 장식은 두지 않는다. -->
                             <Trigger Property="Selector.IsSelected" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSurfaceBrush}"/>

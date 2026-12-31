@@ -41,11 +41,9 @@ public partial class MainWindow
         AutomationProperties.SetName(button, destination.DisplayName);
         Selector.SetIsSelected(button, ReferenceEquals(destination, _active));
 
-        // 버튼을 만드는 순간부터 거리 기준 기본 배율·불투명도를 붙여, 첫 프레임에 스케일 1.0인
-        // 평평한 리스트가 번쩍이지 않게 한다. 정확한 거리 값은 같은 동기 패스에서 뒤이어
-        // ApplyWheelLayout이 다시 계산해 확정한다.
-        SidebarWheelLayout.WheelLook initialLook = SidebarWheelLayout.LookForDistance(
-            ReferenceEquals(destination, _active) ? 0 : 1);
+        // 버튼을 만드는 순간부터 모든 탭 공통 배율(1.00)·불투명도(1.00)를 붙여, 첫 프레임에
+        // 크기가 다르게 번쩍이지 않게 한다. 뒤이어 ApplyWheelLayout이 같은 값을 다시 확인한다.
+        SidebarWheelLayout.WheelLook initialLook = SidebarWheelLayout.LookForDistance(0);
         button.LayoutTransform = new ScaleTransform(initialLook.Scale, initialLook.Scale);
         button.Opacity = initialLook.Opacity;
 
