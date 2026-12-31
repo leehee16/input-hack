@@ -27,6 +27,21 @@ internal static class NativeMethods
     internal static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    internal static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    internal static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -53,6 +68,8 @@ internal static class NativeMethods
     internal const long WS_EX_TOOLWINDOW = 0x00000080;
     internal const int SW_RESTORE = 9;
     internal const uint SWP_NOZORDER = 0x0004;
+    internal const uint SWP_NOACTIVATE = 0x0010;
+    internal static readonly IntPtr HWND_TOPMOST = new(-1);
     internal const uint SWP_SHOWWINDOW = 0x0040;
     internal const uint SHGFI_ICON = 0x000000100;
     internal const uint SHGFI_LARGEICON = 0x000000000;
