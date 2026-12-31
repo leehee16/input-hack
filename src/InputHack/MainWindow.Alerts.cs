@@ -88,6 +88,10 @@ public partial class MainWindow
         else
             return;
 
+        // 영역이 바뀌면 이전 프레임 기준을 버리고 판정기를 새로 시작한다.
+        RemoveAlertSampler(destination);
+        if (destination.AlertRegion is not { Enabled: true })
+            SetDestinationAttention(destination, false);
         SaveState();
         RebuildIcons();
     }
@@ -97,6 +101,8 @@ public partial class MainWindow
         if (destination.AlertRegion is null)
             return;
         destination.AlertRegion = null;
+        RemoveAlertSampler(destination);
+        SetDestinationAttention(destination, false);
         SaveState();
         RebuildIcons();
     }
@@ -106,6 +112,9 @@ public partial class MainWindow
         if (destination.AlertRegion is not { } region)
             return;
         region.Enabled = !region.Enabled;
+        RemoveAlertSampler(destination);
+        if (!region.Enabled)
+            SetDestinationAttention(destination, false);
         SaveState();
         RebuildIcons();
     }
@@ -115,6 +124,8 @@ public partial class MainWindow
         if (destination.AlertRegion is not { } region)
             return;
         region.Mode = mode;
+        // 알림 방식이 바뀌면 새 옵션(Mode)으로 판정기를 다시 만든다.
+        RemoveAlertSampler(destination);
         SaveState();
         RebuildIcons();
     }
