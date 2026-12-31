@@ -103,20 +103,50 @@ public static class WindowFinder
     public static bool IsRunning(Destination destination, IntPtr excludeHandle) =>
         FindDestination(destination, excludeHandle) is not null;
 
-    /// <summary>창을 액자 좌표/크기(물리 픽셀)로 옮기고 앞으로 가져온다.</summary>
-    public static bool MoveIntoFrame(IntPtr hWnd, Rect framePhysical)
+    /// <summary>
+    /// 창을 액자 좌표/크기(물리 픽셀)로 옮기고 앞으로 가져온다.
+    /// 최대화·최소화 상태면 먼저 풀고 크기를 강제한다.
+    /// 실제로 액자 크기가 됐는지 확인해 돌려준다.
+    /// </summary>
+    public static bool MoveIntoFrame(IntPtr hWnd, Rect framePhysical, bool foreground = true)
     {
         if (!NativeMethods.IsWindow(hWnd))
             return false;
-        if (NativeMethods.IsIconic(hWnd))
+        if (NativeMethods.IsIconic(hWnd) || NativeMethods.IsZoomed(hWnd))
             NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
-        bool moved = NativeMethods.SetWindowPos(
-            hWnd, IntPtr.Zero,
-            (int)Math.Round(framePhysical.X), (int)Math.Round(framePhysical.Y),
-            (int)Math.Round(framePhysical.Width), (int)Math.Round(framePhysical.Height),
-            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_SHOWWINDOW);
-        NativeMethods.SetForegroundWindow(hWnd);
-        return moved;
+
+        int x = (int)Math.Round(framePhysical.X);
+        int y = (int)Math.Round(framePhysical.Y);
+        int width = (int)Math.Round(framePhysical.Width);
+        int height = (int)Math.Round(framePhysical.Height);
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            uint flags = NativeMethods.SWP_SHOWWINDOW |
+                (foreground ? 0 : NativeMethods.SWP_NOACTIVATE);
+            NativeMethods.SetWindowPos(
+                hWnd, NativeMethods.HWND_TOPMOST, x, y, width, height, flags);
+            if (FitsFrame(hWnd, x, y, width, height))
+                break;
+            // 크기를 거부하면 최대화가 다시 걸렸을 수 있어 풀고 한 번 더 강제한다.
+            if (NativeMethods.IsZoomed(hWnd))
+                NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
+        }
+        if (foreground)
+            NativeMethods.SetForegroundWindow(hWnd);
+        return FitsFrame(hWnd, x, y, width, height);
+    }
+
+    /// <summary>창의 실제 위치/크기가 액자와 (몇 픽셀 오차 안에서) 같은지 본다.</summary>
+    private static bool FitsFrame(IntPtr hWnd, int x, int y, int width, int height)
+    {
+        if (!NativeMethods.GetWindowRect(hWnd, out NativeMethods.RECT rect))
+            return false;
+        const int tolerance = 4;
+        return Math.Abs(rect.Left - x) <= tolerance &&
+               Math.Abs(rect.Top - y) <= tolerance &&
+               Math.Abs(rect.Right - rect.Left - width) <= tolerance &&
+               Math.Abs(rect.Bottom - rect.Top - height) <= tolerance;
     }
 
     /// <summary>실행 파일 아이콘을 WPF 이미지로 가져온다. 실패하면 null.</summary>
