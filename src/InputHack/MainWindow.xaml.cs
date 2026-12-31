@@ -60,6 +60,7 @@ public partial class MainWindow : Window
             SyncActiveAppWindow();
             RefreshRunningStates();
             EnforceParkedApps();
+            SampleAlertRegions();
         };
         _pollTimer.Start();
         SourceInitialized += async (_, _) =>
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _alertSamplers.Clear();
             DisposeDestinationShortcuts();
             RemoveDirectKeyHook();
             _pollTimer.Stop();
@@ -350,6 +352,8 @@ public partial class MainWindow : Window
         _webViews.Remove(destination);
         FrameSurface.Children.Remove(view);
         view.Dispose();
+        // 브라우저가 사라지면 그 탭의 알림 감시 상태도 버린다(빨간 점 해제).
+        ResetAlertSampler(destination, clearAttention: true);
     }
 
     private void UpdateFavicon(Destination destination, WebView2 webView)
@@ -687,6 +691,7 @@ public partial class MainWindow : Window
                     layout.LayoutItems[index] = null;
         }
         _activity.Remove(destination);
+        RemoveAlertSampler(destination);
         SaveState();
         RebuildIcons();
     }
