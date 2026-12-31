@@ -81,9 +81,10 @@ public static class SidebarWheelLayout
     /// <list type="bullet">
     /// <item>Tab 전환 그룹(<paramref name="tabBase"/>)은 항상 제외 그룹(<paramref name="excludedBase"/>)보다
     /// 위에 온다.</item>
-    /// <item>현재 탭(<paramref name="active"/>)이 속한 그룹은 active를 그룹의 맨 아래(마지막 칸)에 두고,
-    /// 나머지 항목을 위로만 쌓는다. 방금 본 항목은 맨 뒤로 가는 기존 <c>LastViewed</c> 정렬과 같은 방향이다.
-    /// 빨간 점이 켜진 항목(<paramref name="attention"/>)은 active 바로 위(-1)부터 한 칸씩 위로(-2, -3…)
+    /// <item>현재 탭(<paramref name="active"/>)이 속한 그룹은 active를 뒤에서 두 번째 칸(기준점)에 두고,
+    /// 방금 전까지 보던 탭(baseOrder에서 가장 뒤 — 즉 <c>LastViewed</c>가 가장 최신인 다른 항목)을
+    /// 그룹 맨 아래(마지막 칸)에 둔다. 오래 안 본 항목은 그 위쪽으로 쌓인다.</item>
+    /// <item>빨간 점이 켜진 항목(<paramref name="attention"/>)은 active 바로 위(-1)부터 한 칸씩 위로(-2, -3…)
     /// 우선 배치하고, 나머지는 원래 정렬 순서를 지켜 남은 자리를 위에서 아래로 채운다.</item>
     /// <item>active가 없거나 목록에 없으면 두 그룹의 기본 정렬 순서를 그대로 쓴다.</item>
     /// </list>
@@ -128,31 +129,62 @@ public static class SidebarWheelLayout
         if (count <= 1)
             return baseOrder.ToList();
 
-        // 현재 탭을 그룹 맨 아래(마지막 칸)에 두고 나머지 항목을 그 위로만 쌓는다.
-        int anchor = count - 1;
+        // 현재 탭은 뒤에서 두 번째 칸(기준점)에 두고, 그 아래 마지막 칸에 방금 전까지 보던 탭을 둔다.
+        // 그러면 현재 탭이 기준점(72%)에 100% 크기로 있고, 방금 본 탭이 그 아래 맨 끝에 온다.
+        int anchor = count - 2;
         var result = new Destination?[count];
         result[anchor] = active;
 
-        // 기준점 바로 위(-1)부터 한 칸씩 위로(-2, -3, …) 빨간 점 항목을 우선 채운다.
-        int slotIndex = 0;
-        var remaining = new List<Destination>(count - 1);
+        var attentionItems = new List<Destination>();
+        var normalItems = new List<Destination>();
         foreach (Destination item in baseOrder)
         {
             if (ReferenceEquals(item, active))
                 continue;
             if (attention is not null && attention.Contains(item))
+                attentionItems.Add(item);
+            else
+                normalItems.Add(item);
+        }
+
+        // 그룹 맨 아래(마지막 칸)는 방금 본 탭 — baseOrder에서 가장 뒤(LastViewed 최신)에 있는 항목이다.
+        // 빨간 점 항목은 현재 탭 위로 우선 배치하므로, 아래 칸은 빨간 점이 아닌 항목 중 가장 최신으로 고른다.
+        Destination bottom;
+        if (normalItems.Count > 0)
+        {
+            bottom = normalItems[^1];
+            normalItems.RemoveAt(normalItems.Count - 1);
+        }
+        else
+        {
+            bottom = attentionItems[^1];
+            attentionItems.RemoveAt(attentionItems.Count - 1);
+        }
+        result[count - 1] = bottom;
+
+        // 기준점 바로 위(-1)부터 한 칸씩 위로(-2, -3, …) 빨간 점 항목을 우선 채운다.
+        int placedAttention = 0;
+        for (int index = 0; index < attentionItems.Count && anchor - 1 - index >= 0; index++)
+        {
+            result[anchor - 1 - index] = attentionItems[index];
+            placedAttention = index + 1;
+        }
+
+        // 남은 항목은 원래 정렬 순서를 지켜 빈자리를 위에서 아래로 채운다.
+        var remaining = new List<Destination>(count);
+        foreach (Destination item in baseOrder)
+        {
+            if (ReferenceEquals(item, active) || ReferenceEquals(item, bottom))
+                continue;
+            if (attention is not null && attention.Contains(item))
             {
-                if (slotIndex < anchor)
-                {
-                    result[anchor - 1 - slotIndex] = item;
-                    slotIndex++;
+                int attentionIndex = attentionItems.IndexOf(item);
+                if (attentionIndex >= 0 && attentionIndex < placedAttention)
                     continue;
-                }
             }
             remaining.Add(item);
         }
 
-        // 남은 항목은 원래 정렬 순서를 지켜 빈자리를 위에서 아래로 채운다.
         int remainingIndex = 0;
         for (int index = 0; index < anchor; index++)
         {

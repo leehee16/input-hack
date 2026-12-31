@@ -18,6 +18,7 @@ public partial class MainWindow
     private TextBlock? _excludedAlertCount;
 
     private bool _sidebarWheelHooked;
+    private bool _sidebarHoverHooked;
     private bool _inSidebarLayout;
     private double _lastSidebarViewportWidth;
 
@@ -242,6 +243,7 @@ public partial class MainWindow
             _excludedHeader = header;
         }
         HookSidebarWheel();
+        HookSidebarHover();
     }
 
     private void HookSidebarWheel()
@@ -252,6 +254,53 @@ public partial class MainWindow
         SidebarScrollViewer.Loaded += (_, _) => RequestSidebarWheel(centerActive: true);
         SidebarScrollViewer.SizeChanged += (_, _) => RequestSidebarWheel(centerActive: true);
         SidebarScrollViewer.ScrollChanged += (_, _) => OnSidebarScrollChanged();
+    }
+
+    /// <summary>
+    /// 사이드바 hover 배경은 WPF의 IsMouseOver 대신 직접 관리한다(#46). 목록이 재배치·스크롤돼
+    /// 마우스 아래 항목이 바뀌어도 IsMouseOver는 옛 항목에 true로 남아, 선택된 현재 탭과
+    /// 상관없는 줄에 hover 배경 상자가 동시에 보였다. MouseMove·MouseLeave와 목록을 다시
+    /// 배치·스크롤할 때마다 포인터 위치를 다시 조사해 실제로 가리키는 항목 한 곳에만 켠다.
+    /// </summary>
+    private void HookSidebarHover()
+    {
+        if (_sidebarHoverHooked)
+            return;
+        _sidebarHoverHooked = true;
+        IconStack.MouseMove += (_, _) => RefreshSidebarHover();
+        IconStack.MouseLeave += (_, _) => ApplySidebarHover(null);
+    }
+
+    /// <summary>지금 마우스 포인터 아래에 있는 사이드바 항목에만 hover 배경을 켠다.</summary>
+    private void RefreshSidebarHover()
+    {
+        if (_closed || PresentationSource.FromVisual(IconStack) is null)
+            return;
+        Button? hovered = null;
+        Point point = Mouse.GetPosition(IconStack);
+        if (point.X >= 0 && point.Y >= 0 && point.X <= IconStack.ActualWidth && point.Y <= IconStack.ActualHeight)
+        {
+            for (DependencyObject? node = IconStack.InputHitTest(point) as DependencyObject;
+                 node is not null; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is Button { Tag: Destination } button && ReferenceEquals(button.Parent, IconStack))
+                {
+                    hovered = button;
+                    break;
+                }
+            }
+        }
+        ApplySidebarHover(hovered);
+    }
+
+    private void ApplySidebarHover(Button? hovered)
+    {
+        foreach (Button button in IconStack.Children.OfType<Button>())
+        {
+            bool isHovered = ReferenceEquals(button, hovered);
+            if (GetDestinationHover(button) != isHovered)
+                SetDestinationHover(button, isHovered);
+        }
     }
 
     private void RequestSidebarWheel(bool centerActive)
@@ -267,6 +316,8 @@ public partial class MainWindow
     {
         if (_inSidebarLayout)
             return;
+        // 휠 스크롤 등으로 목록이 마우스 아래에서 움직이면 hover 배경도 실제 위치로 다시 맞춘다.
+        RefreshSidebarHover();
         double viewportWidth = SidebarScrollViewer.ViewportWidth;
         if (Math.Abs(viewportWidth - _lastSidebarViewportWidth) <= 0.5)
             return;
@@ -388,7 +439,10 @@ public partial class MainWindow
         }
 
         if (!changed && !centerActive)
+        {
+            RefreshSidebarHover();
             return;
+        }
 
         _inSidebarLayout = true;
         try
@@ -402,6 +456,8 @@ public partial class MainWindow
         }
         // 스크롤바 표시 여부로 뷰포트 폭이 바뀌었을 수 있으니 기준 폭을 최신값으로 맞춰 둔다.
         _lastSidebarViewportWidth = SidebarScrollViewer.ViewportWidth;
+        // 목록이 새 순서·스크롤 위치로 바뀐 뒤 포인터 아래 항목을 다시 찾아 hover 배경을 맞춘다.
+        RefreshSidebarHover();
     }
 
     /// <summary>
@@ -467,6 +523,10 @@ public partial class MainWindow
         double target = SidebarWheelLayout.ComputeScrollOffset(
             viewportHeight, topPad + bounds.Top, bounds.Height, maxOffset);
         if (Math.Abs(SidebarScrollViewer.VerticalOffset - target) > 0.5)
+        {
             SidebarScrollViewer.ScrollToVerticalOffset(target);
+            // 옮긴 스크롤 위치까지 반영된 뒤에 hover 조사(RefreshSidebarHover)가 이뤄지게 한다.
+            SidebarScrollViewer.UpdateLayout();
+        }
     }
 }

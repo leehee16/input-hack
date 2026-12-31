@@ -127,46 +127,64 @@ public sealed class SidebarWheelLayoutTests
     }
 
     [Fact]
-    public void Arrange_ActiveInMiddle_StacksOthersAboveActive()
+    public void Arrange_ActiveInMiddle_PutsActiveSecondToLastAndJustViewedAtBottom()
     {
-        // 현재 탭은 그룹 맨 아래에 두고 나머지는 위로만 쌓는다.
+        // 현재 탭은 뒤에서 두 번째 칸에 두고, 방금 본 탭(baseOrder의 마지막 = 가장 최근)은 그룹 맨 아래에 둔다.
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e), List(), c);
-        Assert.Equal("A,B,D,E,C", Names(result));
-        Assert.True(ReferenceEquals(result[^1], c));
+        Assert.Equal("A,B,D,C,E", Names(result));
+        Assert.True(ReferenceEquals(result[^2], c));
+        Assert.True(ReferenceEquals(result[^1], e));
     }
 
     [Fact]
-    public void Arrange_ActiveFirst_MovesActiveToBottomSoOthersStackAbove()
+    public void Arrange_ActiveFirst_PutsPreviousTabAtBottom()
     {
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e), List(), a);
-        Assert.Equal("B,C,D,E,A", Names(result));
-        Assert.True(ReferenceEquals(result[^1], a));
+        Assert.Equal("B,C,D,A,E", Names(result));
+        Assert.True(ReferenceEquals(result[^2], a));
     }
 
     [Fact]
-    public void Arrange_ActiveLast_KeepsItAtBottom()
+    public void Arrange_ActiveLast_PutsPreviousTabBelowActive()
     {
-        // 방금 본 항목(최근 본 순서의 맨 뒤)이 현재 탭이면 그대로 맨 아래다.
+        // 현재 탭이 최근 본 순서의 맨 뒤면, 그 바로 전에 본 탭이 그 아래 맨 끝으로 간다.
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e), List(), e);
-        Assert.Equal("A,B,C,D,E", Names(result));
+        Assert.Equal("A,B,C,E,D", Names(result));
+        Assert.True(ReferenceEquals(result[^2], e));
+        Assert.True(ReferenceEquals(result[^1], d));
     }
 
     [Fact]
-    public void Arrange_JustViewedItem_GoesToBack()
+    public void Arrange_SwitchFromPickleToChatGpt_PutsPickleAtTheBottom()
     {
-        // LastViewed 정렬(오래 안 본 순서)로 A,B,C,D가 대기열이고 D를 보는 중이라면 D가 맨 뒤에 온다.
-        Destination a = D("A"), b = D("B"), c = D("C"), d = D("D");
-        var result = SidebarWheelLayout.Arrange(List(a, b, c, d), List(), d);
-        Assert.Equal("A,B,C,D", Names(result));
-        Assert.True(ReferenceEquals(result[^1], d));
+        // 오래 안 본 순서(LastViewed 오래된 순) 기준 목록: Muse, repos, 피클, 챗지피티.
+        // 피클을 보다가 챗지피티로 넘어온 순간 — 챗지피티는 기준점(뒤에서 두 번째), 피클은 그룹 맨 아래.
+        Destination muse = D("Muse"), repos = D("repos"), pickle = D("피클"), chatgpt = D("챗지피티");
+        var baseOrder = List(muse, repos, pickle, chatgpt);
 
-        // 이제 C로 옮겨 보면 C가 맨 뒤로 간다.
-        var switched = SidebarWheelLayout.Arrange(List(a, b, c, d), List(), c);
-        Assert.Equal("A,B,D,C", Names(switched));
-        Assert.True(ReferenceEquals(switched[^1], c));
+        var result = SidebarWheelLayout.Arrange(baseOrder, List(), chatgpt);
+
+        Assert.Equal("Muse,repos,챗지피티,피클", Names(result));
+        Assert.True(ReferenceEquals(result[^2], chatgpt)); // 현재 보는 탭: 기준점 72%, 100% 스케일
+        Assert.True(ReferenceEquals(result[^1], pickle));  // 방금 본 탭: 그룹 맨 아래
+    }
+
+    [Fact]
+    public void Arrange_SwitchBackAndForth_MostRecentlyViewedGoesBelowActive()
+    {
+        // 챗지피티를 보다가 피클로 돌아오면, 이번엔 챗지피티가 그룹 맨 아래로 간다.
+        Destination muse = D("Muse"), repos = D("repos"), pickle = D("피클"), chatgpt = D("챗지피티");
+        // 피클을 보는 중에는 피클의 LastViewed가 가장 최신이므로 baseOrder 끝이 [챗지피티, 피클].
+        var baseOrder = List(muse, repos, chatgpt, pickle);
+
+        var result = SidebarWheelLayout.Arrange(baseOrder, List(), pickle);
+
+        Assert.Equal("Muse,repos,피클,챗지피티", Names(result));
+        Assert.True(ReferenceEquals(result[^2], pickle));
+        Assert.True(ReferenceEquals(result[^1], chatgpt));
     }
 
     [Fact]
@@ -175,9 +193,10 @@ public sealed class SidebarWheelLayoutTests
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E");
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e), List(), c,
             new HashSet<Destination> { e });
-        Assert.Equal("A,B,D,E,C", Names(result));
+        Assert.Equal("A,B,E,C,D", Names(result));
         int center = result.IndexOf(c);
         Assert.Equal(center - 1, result.IndexOf(e)); // 현재 탭 바로 위(-1칸)
+        Assert.True(ReferenceEquals(result[^1], d)); // 방금 본 탭은 맨 아래
     }
 
     [Fact]
@@ -187,10 +206,11 @@ public sealed class SidebarWheelLayoutTests
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e), List(), c,
             new HashSet<Destination> { d, e });
         // 기본 순서에서 D가 E보다 앞이므로 D는 -1(바로 위), E는 -2(그 위)
-        Assert.Equal("A,B,E,D,C", Names(result));
+        Assert.Equal("A,E,D,C,B", Names(result));
         int center = result.IndexOf(c);
         Assert.Equal(center - 1, result.IndexOf(d));
         Assert.Equal(center - 2, result.IndexOf(e));
+        Assert.True(ReferenceEquals(result[^1], b)); // 빨간 점이 아닌 가장 최근 항목이 맨 아래
     }
 
     [Fact]
@@ -199,13 +219,14 @@ public sealed class SidebarWheelLayoutTests
         Destination a = D("A"), b = D("B"), c = D("C"), d = D("D"), e = D("E"), f = D("F"), g = D("G");
         var result = SidebarWheelLayout.Arrange(List(a, b, c, d, e, f, g), List(), d,
             new HashSet<Destination> { e, f, g });
-        Assert.Equal("A,B,C,G,F,E,D", Names(result));
+        Assert.Equal("A,B,G,F,E,D,C", Names(result));
         int center = result.IndexOf(d);
         Assert.Equal(center - 1, result.IndexOf(e));
         Assert.Equal(center - 2, result.IndexOf(f));
         Assert.Equal(center - 3, result.IndexOf(g));
-        // 빨간 점이 아닌 항목은 원래 정렬 순서(A,B,C)를 지킨다.
-        Assert.Equal("A,B,C", Names(result.Take(3)));
+        // 빨간 점이 아닌 항목은 원래 정렬 순서(A,B)를 지켜 위쪽에 쌓이고, 가장 최근 항목 C가 맨 아래다.
+        Assert.Equal("A,B", Names(result.Take(2)));
+        Assert.True(ReferenceEquals(result[^1], c));
     }
 
     [Fact]
@@ -214,31 +235,35 @@ public sealed class SidebarWheelLayoutTests
         Destination a = D("A"), b = D("B"), c = D("C"), x = D("X"), y = D("Y");
         var result = SidebarWheelLayout.Arrange(List(a, b, c), List(x, y), b,
             new HashSet<Destination> { y });
-        Assert.Equal("A,C,B,X,Y", Names(result));
+        Assert.Equal("A,B,C,X,Y", Names(result));
         // Tab 전환 그룹이 항상 먼저 오고, 다른 그룹의 빨간 점은 위로 끌어오지 않는다.
         Assert.True(ReferenceEquals(result[0], a));
-        Assert.True(ReferenceEquals(result[1], c));
-        Assert.True(ReferenceEquals(result[2], b));
+        Assert.True(ReferenceEquals(result[1], b));
+        Assert.True(ReferenceEquals(result[2], c));
         Assert.True(ReferenceEquals(result[3], x));
         Assert.True(ReferenceEquals(result[4], y));
     }
 
     [Fact]
-    public void Arrange_ActiveInExcludedGroup_KeepsTabBaseAndBottomAnchorsExcluded()
+    public void Arrange_ActiveInExcludedGroup_KeepsTabBaseAndAnchorsExcluded()
     {
         Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y"), z = D("Z");
         var result = SidebarWheelLayout.Arrange(List(a, b), List(x, y, z), x);
-        Assert.Equal("A,B,Y,Z,X", Names(result));
-        Assert.True(ReferenceEquals(result[^1], x));
+        Assert.Equal("A,B,Y,X,Z", Names(result));
+        Assert.True(ReferenceEquals(result[^2], x));
+        Assert.True(ReferenceEquals(result[^1], z));
     }
 
     [Fact]
-    public void Arrange_ItemsBelowActiveStayAfterIt()
+    public void Arrange_JustViewedTabStaysAtGroupBottom_ExcludedGroupAfterIt()
     {
-        // 현재 탭이 Tab 그룹에 있으면 제외 그룹은 아래(거리 1,2…)에 남는다.
+        // 현재 탭이 Tab 그룹에 있으면 방금 본 탭이 그 그룹 맨 아래에 오고, 제외 그룹은 그 아래에 남는다.
         Destination a = D("A"), b = D("B"), x = D("X"), y = D("Y");
         var result = SidebarWheelLayout.Arrange(List(a, b), List(x, y), b);
-        Assert.Equal("A,B,X,Y", Names(result));
+        Assert.Equal("B,A,X,Y", Names(result));
+        Assert.True(ReferenceEquals(result[0], b));
+        Assert.True(ReferenceEquals(result[1], a)); // 방금 본 탭이 Tab 그룹 맨 아래
+        Assert.True(ReferenceEquals(result[2], x));
     }
 
     [Fact]
@@ -250,10 +275,10 @@ public sealed class SidebarWheelLayoutTests
     }
 
     [Fact]
-    public void Arrange_TwoItems_ActiveFirst()
+    public void Arrange_TwoItems_ActiveStaysAboveJustViewed()
     {
         Destination a = D("A"), b = D("B");
         var result = SidebarWheelLayout.Arrange(List(a, b), List(), a);
-        Assert.Equal("B,A", Names(result));
+        Assert.Equal("A,B", Names(result));
     }
 }
