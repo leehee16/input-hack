@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace InputHack;
 
@@ -21,8 +20,6 @@ public partial class MainWindow
     private bool _sidebarWheelHooked;
     private bool _inSidebarLayout;
     private double _lastSidebarViewportWidth;
-    private bool _sidebarRequestPending;
-    private bool _sidebarRequestCenter;
 
     private void UpdateSidebarOrderAndNumbers()
     {
@@ -259,18 +256,11 @@ public partial class MainWindow
 
     private void RequestSidebarWheel(bool centerActive)
     {
-        _sidebarRequestCenter |= centerActive;
-        if (_sidebarRequestPending)
+        // Dispatcher.BeginInvoke로 미루지 않고 같은 동기 패스에서 기준점 여백·스크롤 오프셋까지
+        // 바로 적용한다. 그래야 첫 프레임이나 제외 그룹 전환 직후에 평평한 리스트가 드러나지 않는다.
+        if (_closed || _inSidebarLayout)
             return;
-        _sidebarRequestPending = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-        {
-            _sidebarRequestPending = false;
-            bool center = _sidebarRequestCenter;
-            _sidebarRequestCenter = false;
-            if (!_closed)
-                ApplyWheelLayout(center);
-        }));
+        ApplyWheelLayout(centerActive);
     }
 
     private void OnSidebarScrollChanged()
@@ -319,8 +309,10 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 현재 탭을 중심(배율 1.00, 불투명도 1.00)으로 두고 거리별 배율·불투명도를 적용한 뒤
-    /// 스크롤을 현재 탭이 뷰포트 세로 중앙에 오도록 맞춘다. 마우스 hover로는 이 함수를 부르지 않는다.
+    /// 현재 탭을 기준점(뷰포트 세로 72%, 배율 1.00·불투명도 1.00)으로 두고 거리별 배율·불투명도를 적용한 뒤
+    /// 스크롤을 현재 탭이 기준점에 오도록 맞춘다. 마우스 hover로는 이 함수를 부르지 않는다.
+    /// 현재 탭이 없을 때(초기 로딩 등)는 Tab 전환 그룹의 마지막 항목을 기준으로 삼아
+    /// 평평한 리스트가 보이지 않게 한다.
     /// </summary>
     private void ApplyWheelLayout(bool centerActive)
     {
@@ -336,10 +328,16 @@ public partial class MainWindow
         UpdateExcludedHeader();
 
         var buttons = new List<Button>();
+        var inTabGroup = new List<bool>();
+        int activeIndex = -1;
         foreach (Button button in IconStack.Children.OfType<Button>())
         {
-            if (button.Tag is Destination)
-                buttons.Add(button);
+            if (button.Tag is not Destination destination)
+                continue;
+            if (ReferenceEquals(destination, _active))
+                activeIndex = buttons.Count;
+            buttons.Add(button);
+            inTabGroup.Add(destination.InTabGroup);
         }
 
         bool changed = false;
@@ -359,12 +357,11 @@ public partial class MainWindow
         _lastSidebarViewportWidth = viewportWidth;
         double rowWidth = viewportWidth > 1 ? Math.Max(80, Math.Floor(viewportWidth)) : 0;
 
-        int activeIndex = _active is null
-            ? -1 : buttons.FindIndex(button => ReferenceEquals(button.Tag, _active));
+        int focusIndex = SidebarWheelLayout.ResolveFocusIndex(inTabGroup, activeIndex);
         for (int index = 0; index < buttons.Count; index++)
         {
             Button button = buttons[index];
-            int distance = activeIndex < 0 ? 0 : Math.Abs(index - activeIndex);
+            int distance = focusIndex < 0 ? 0 : Math.Abs(index - focusIndex);
             SidebarWheelLayout.WheelLook look = SidebarWheelLayout.LookForDistance(distance);
             if (button.LayoutTransform is not ScaleTransform scale)
             {
@@ -403,13 +400,38 @@ public partial class MainWindow
         {
             _inSidebarLayout = false;
         }
+        // 스크롤바 표시 여부로 뷰포트 폭이 바뀌었을 수 있으니 기준 폭을 최신값으로 맞춰 둔다.
+        _lastSidebarViewportWidth = SidebarScrollViewer.ViewportWidth;
+    }
+
+    /// <summary>
+    /// 휠 중심으로 삼을 버튼. 현재 탭이 보이면 그 버튼, 없으면 Tab 전환 그룹의 마지막 보이는 항목,
+    /// 그것도 없으면 마지막 보이는 항목이다.
+    /// </summary>
+    private Button? FindWheelFocusButton()
+    {
+        if (_active is not null && _sidebarRows.TryGetValue(_active, out Button? activeButton) &&
+            activeButton.Visibility == Visibility.Visible && ReferenceEquals(activeButton.Parent, IconStack))
+            return activeButton;
+
+        Button? lastTabButton = null;
+        Button? lastVisibleButton = null;
+        foreach (Button button in IconStack.Children.OfType<Button>())
+        {
+            if (button.Tag is not Destination destination || button.Visibility != Visibility.Visible)
+                continue;
+            lastVisibleButton = button;
+            if (destination.InTabGroup)
+                lastTabButton = button;
+        }
+        return lastTabButton ?? lastVisibleButton;
     }
 
     /// <summary>호출자가 _inSidebarLayout을 잡은 상태에서만 부른다.</summary>
     private void SyncSidebarScrollCore()
     {
-        if (_active is null || !_sidebarRows.TryGetValue(_active, out Button? activeButton) ||
-            activeButton.Visibility != Visibility.Visible || !ReferenceEquals(activeButton.Parent, IconStack))
+        Button? focusButton = FindWheelFocusButton();
+        if (focusButton is null || !ReferenceEquals(focusButton.Parent, IconStack))
         {
             if (Math.Abs(IconStack.Margin.Top) > 0.5 || Math.Abs(IconStack.Margin.Bottom) > 0.5)
             {
@@ -426,14 +448,13 @@ public partial class MainWindow
             return;
 
         IconStack.UpdateLayout();
-        Rect bounds = activeButton.TransformToAncestor(IconStack)
-            .TransformBounds(new Rect(0, 0, activeButton.ActualWidth, activeButton.ActualHeight));
+        Rect bounds = focusButton.TransformToAncestor(IconStack)
+            .TransformBounds(new Rect(0, 0, focusButton.ActualWidth, focusButton.ActualHeight));
         double totalHeight = IconStack.ActualHeight;
         double above = Math.Max(0, bounds.Top);
         double below = Math.Max(0, totalHeight - bounds.Bottom);
-        double half = Math.Max(0, viewportHeight / 2 - bounds.Height / 2);
-        double topPad = Math.Max(0, half - above);
-        double bottomPad = Math.Max(0, half - below);
+        (double topPad, double bottomPad) = SidebarWheelLayout.ComputeAnchorPads(
+            viewportHeight, above, bounds.Height, below);
 
         Thickness margin = IconStack.Margin;
         if (Math.Abs(margin.Top - topPad) > 0.5 || Math.Abs(margin.Bottom - bottomPad) > 0.5)
@@ -442,9 +463,9 @@ public partial class MainWindow
             SidebarScrollViewer.UpdateLayout();
         }
 
-        double target = topPad + bounds.Top + bounds.Height / 2 - viewportHeight / 2;
         double maxOffset = Math.Max(0, SidebarScrollViewer.ScrollableHeight);
-        target = Math.Clamp(target, 0, maxOffset);
+        double target = SidebarWheelLayout.ComputeScrollOffset(
+            viewportHeight, topPad + bounds.Top, bounds.Height, maxOffset);
         if (Math.Abs(SidebarScrollViewer.VerticalOffset - target) > 0.5)
             SidebarScrollViewer.ScrollToVerticalOffset(target);
     }
