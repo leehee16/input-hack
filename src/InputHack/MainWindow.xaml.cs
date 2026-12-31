@@ -42,6 +42,9 @@ public partial class MainWindow : Window
         RebuildIcons();
         _pollTimer.Tick += (_, _) => RefreshRunningStates();
         _pollTimer.Start();
+        // 액자를 움직이거나 크기를 바꾸면 앱 창도 따라온다.
+        LocationChanged += (_, _) => SyncActiveAppWindow();
+        SizeChanged += (_, _) => SyncActiveAppWindow();
         Closing += (_, _) => SaveState();
     }
 
@@ -231,6 +234,16 @@ public partial class MainWindow : Window
         WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
     }
 
+    /// <summary>액자가 움직이면 지금 보고 있는 앱 창을 액자 자리로 다시 맞춘다.</summary>
+    private void SyncActiveAppWindow()
+    {
+        if (_active is { IsWeb: false } && _activeAppHandle != IntPtr.Zero &&
+            NativeMethods.IsWindow(_activeAppHandle))
+        {
+            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical());
+        }
+    }
+
     /// <summary>액자 영역의 화면 좌표(물리 픽셀).</summary>
     private Rect FrameRectPhysical()
     {
@@ -282,10 +295,17 @@ public partial class MainWindow : Window
 
     // ---------- 창 조작 / 저장 ----------
 
-    private void Strip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void DragHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
-            DragMove();
+        if (e.ButtonState != MouseButtonState.Pressed)
+            return;
+        DragMove();
+        // 끌기가 끝나면 앱 창을 액자 자리로 다시 맞추고 앞으로 가져온다.
+        if (_active is { IsWeb: false } && _activeAppHandle != IntPtr.Zero &&
+            NativeMethods.IsWindow(_activeAppHandle))
+        {
+            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical());
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
