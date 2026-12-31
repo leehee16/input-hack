@@ -15,11 +15,24 @@
         </Grid.ColumnDefinitions>
 
         <!-- 왼쪽 아이콘 줄 -->
-        <Border Grid.Column="0" Background="#1E1E24" CornerRadius="10,0,0,10"
-                MouseLeftButtonDown="Strip_MouseLeftButtonDown">
+        <Border Grid.Column="0" Background="#1E1E24" CornerRadius="10,0,0,10">
             <DockPanel>
+                <!-- 끌기 손잡이: 여기를 잡고 끌면 창이 움직이고 앱 창도 따라온다 -->
+                <Border DockPanel.Dock="Top" Background="#2A2A33" CornerRadius="10,0,0,0"
+                        Padding="0,8" Cursor="SizeAll"
+                        MouseLeftButtonDown="DragHandle_MouseLeftButtonDown"
+                        ToolTip="끌어서 창 움직이기">
+                    <TextBlock Text="⠿" Foreground="#AAAAAA" FontSize="16"
+                               HorizontalAlignment="Center"/>
+                </Border>
                 <StackPanel DockPanel.Dock="Bottom" Margin="8">
                     <Button Content="＋ 등록" Click="Register_Click" Padding="4,6" Margin="0,0,0,6"/>
+                    <!-- 이동 핸들: 닫기 버튼처럼 보이는 버튼을 끌어서 창을 움직인다 -->
+                    <Button Content="⠿ 이동" Padding="4,6" Margin="0,0,0,6" Cursor="SizeAll"
+                            PreviewMouseLeftButtonDown="DragHandle_MouseLeftButtonDown"
+                            ToolTip="끌어서 창 움직이기"/>
+                    <!-- 맨 위에 고정 토글: 켜짐/꺼짐을 글자와 색으로 구분한다 -->
+                    <Button x:Name="TopmostButton" Click="Topmost_Click" Padding="4,6" Margin="0,0,0,6"/>
                     <Button Content="닫기" Click="Close_Click" Padding="4,6"/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

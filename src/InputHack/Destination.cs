@@ -31,4 +31,6 @@ public sealed class SavedState
     public double Top { get; set; } = 80;
     public double Width { get; set; } = 1100;
     public double Height { get; set; } = 760;
+    /// <summary>맨 위에 고정 여부. 기본은 켜짐.</summary>
+    public bool Topmost { get; set; } = true;
 }

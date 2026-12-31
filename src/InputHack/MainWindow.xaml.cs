@@ -39,9 +39,14 @@ public partial class MainWindow : Window
         Top = _state.Top;
         Width = _state.Width;
         Height = _state.Height;
+        Topmost = _state.Topmost;
+        UpdateTopmostButton();
         RebuildIcons();
         _pollTimer.Tick += (_, _) => RefreshRunningStates();
         _pollTimer.Start();
+        // 액자를 움직이거나 크기를 바꾸면 앱 창도 따라온다.
+        LocationChanged += (_, _) => SyncActiveAppWindow();
+        SizeChanged += (_, _) => SyncActiveAppWindow();
         Closing += (_, _) => SaveState();
     }
 
@@ -228,7 +233,26 @@ public partial class MainWindow : Window
         FramePlaceholder.Visibility = Visibility.Visible;
         FramePlaceholder.Text = destination.Name;
 
-        WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
+        bool fitted = WindowFinder.MoveIntoFrame(window.Handle, FrameRectPhysical());
+        if (!fitted)
+        {
+            MessageBox.Show(this,
+                $"'{destination.Name}' 창이 액자 크기를 받아들이지 않았습니다.\n" +
+                "최대화를 풀고 크기를 강제해 봤지만 창 크기가 액자와 다릅니다.\n" +
+                "앱의 최소 크기가 액자보다 크거나, 관리자 권한으로 뜬 앱일 수 있습니다.\n" +
+                "웹 화면이면 주소로 등록하면 내장 브라우저로 열립니다.",
+                "입력창 해킹", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    /// <summary>액자가 움직이면 지금 보고 있는 앱 창을 액자 자리로 다시 맞춘다.</summary>
+    private void SyncActiveAppWindow()
+    {
+        if (_active is { IsWeb: false } && _activeAppHandle != IntPtr.Zero &&
+            NativeMethods.IsWindow(_activeAppHandle))
+        {
+            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical(), foreground: false);
+        }
     }
 
     /// <summary>액자 영역의 화면 좌표(물리 픽셀).</summary>
@@ -282,10 +306,46 @@ public partial class MainWindow : Window
 
     // ---------- 창 조작 / 저장 ----------
 
-    private void Strip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void DragHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
-            DragMove();
+        if (e.ButtonState != MouseButtonState.Pressed)
+            return;
+        DragMove();
+        // 끌기가 끝나면 앱 창을 액자 자리로 다시 맞추고 앞으로 가져온다.
+        if (_active is { IsWeb: false } && _activeAppHandle != IntPtr.Zero &&
+            NativeMethods.IsWindow(_activeAppHandle))
+        {
+            WindowFinder.MoveIntoFrame(_activeAppHandle, FrameRectPhysical());
+        }
+    }
+
+    private void Topmost_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = !Topmost;
+        _state.Topmost = Topmost;
+        UpdateTopmostButton();
+        SaveState();
+    }
+
+    /// <summary>고정 켜짐/꺼짐을 글자·색·투명도로 구분해 보여준다.</summary>
+    private void UpdateTopmostButton()
+    {
+        if (Topmost)
+        {
+            TopmostButton.Content = "📌 고정 켜짐";
+            TopmostButton.Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x5A, 0x8C));
+            TopmostButton.Foreground = Brushes.White;
+            TopmostButton.Opacity = 1.0;
+            TopmostButton.ToolTip = "맨 위에 고정 중. 누르면 끔";
+        }
+        else
+        {
+            TopmostButton.Content = "📌 고정 꺼짐";
+            TopmostButton.Background = Brushes.Transparent;
+            TopmostButton.Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x99));
+            TopmostButton.Opacity = 0.6;
+            TopmostButton.ToolTip = "맨 위에 고정 꺼짐. 누르면 켬";
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
@@ -324,6 +384,7 @@ public partial class MainWindow : Window
         _state.Top = Top;
         _state.Width = Width;
         _state.Height = Height;
+        _state.Topmost = Topmost;
         Directory.CreateDirectory(StateDir);
         string json = JsonSerializer.Serialize(_state,
             new JsonSerializerOptions { WriteIndented = true });
