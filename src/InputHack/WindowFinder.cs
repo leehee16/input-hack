@@ -8,9 +8,6 @@ using System.Windows.Media.Imaging;
 
 namespace InputHack;
 
-/// <summary>열린 창 하나.</summary>
-public sealed record OpenWindow(IntPtr Handle, string Title, string ExePath, uint ProcessId);
-
 public static class WindowFinder
 {
     /// <summary>제목이 있고 보이는 최상위 창 목록. 자기 창은 제외한다.</summary>
@@ -34,6 +31,8 @@ public static class WindowFinder
             if (string.IsNullOrWhiteSpace(title))
                 return true;
             NativeMethods.GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pid == (uint)Environment.ProcessId)
+                return true;
             if (!paths.TryGetValue(pid, out string? exePath))
             {
                 exePath = GetExePath(pid);
@@ -47,70 +46,18 @@ public static class WindowFinder
         return result;
     }
 
-    // 브라우저 이름처럼 제목 맨 뒤에 붙는 부분. 구분용 핵심 부분에서 제외한다.
-    private static readonly string[] TitleSuffixes =
-    {
-        "Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Brave", "Arc",
-        "Opera", "Vivaldi", "Whale", "Chromium",
-    };
+    public static string ExtractTitleKey(string title) => WindowMatcher.ExtractTitleKey(title);
 
-    private static readonly string[] TitleSeparators = { " - ", " — ", " – ", " | ", " · " };
-
-    /// <summary>
-    /// 창 제목에서 구분에 쓸 핵심 부분(사이트/앱 이름 쪽)을 뽑는다.
-    /// 예: "새 대화 - Muse - Google Chrome" → "Muse",
-    ///     "ChatGPT - Google Chrome" → "ChatGPT",
-    ///     "문서.docx - Word" → "Word", 구분자가 없으면 제목 전체.
-    /// </summary>
-    public static string ExtractTitleKey(string title)
-    {
-        string trimmed = title.Trim();
-        if (trimmed.Length == 0)
-            return "";
-        string[] parts = trimmed.Split(TitleSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Trim())
-            .Where(p => p.Length > 0)
-            .ToArray();
-        if (parts.Length <= 1)
-            return trimmed;
-        // 맨 뒤 브라우저 이름을 빼고, 남은 것 중 마지막(사이트/앱 이름 쪽)을 쓴다.
-        if (TitleSuffixes.Contains(parts[^1], StringComparer.OrdinalIgnoreCase))
-            parts = parts[..^1];
-        return parts.Length == 0 ? trimmed : parts[^1];
-    }
-
-    /// <summary>
-    /// 목적지 창을 찾는다. 실행 파일이 같고 제목이 등록 때와 정확히 같은 창을 우선하고,
-    /// 없으면 제목에 핵심 부분(TitleKey)이 든 창을 찾는다.
-    /// 제목이 안 맞는 같은 실행 파일 창은 임의로 가져오지 않는다.
-    /// 제목 정보 없이 실행 파일만 등록한 경우에만 같은 실행 파일 첫 창을 쓴다.
-    /// </summary>
-    internal static OpenWindow? FindDestination(Destination destination, IReadOnlyList<OpenWindow> windows)
-    {
-        var candidates = windows
-            .Where(w => string.Equals(w.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (candidates.Count == 0)
-            return null;
-        OpenWindow? exact = candidates.FirstOrDefault(
-            w => string.Equals(w.Title, destination.WindowTitle, StringComparison.OrdinalIgnoreCase));
-        if (exact is not null)
-            return exact;
-        string key = destination.TitleKey.Length > 0
-            ? destination.TitleKey
-            : ExtractTitleKey(destination.WindowTitle);
-        if (key.Length == 0)
-            return candidates[0];
-        return candidates.FirstOrDefault(
-            w => w.Title.Contains(key, StringComparison.OrdinalIgnoreCase));
-    }
+    internal static bool IsCurrentWindow(OpenWindow window) =>
+        NativeMethods.IsWindow(window.Handle) &&
+        NativeMethods.GetWindowThreadProcessId(window.Handle, out uint pid) != 0 && pid == window.ProcessId;
 
     internal static bool MoveIntoFrame(IntPtr handle, Rect frame, bool restore, bool allowSmaller = false)
     {
         if (restore && (NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle)))
             NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
 
-        var tile = new WindowFrameBounds.Rect(
+        var frameBounds = new WindowFrameBounds.Rect(
             (int)Math.Round(frame.Left), (int)Math.Round(frame.Top),
             (int)Math.Round(frame.Right), (int)Math.Round(frame.Bottom));
 
@@ -120,7 +67,7 @@ public static class WindowFinder
         // 그 두께만큼 창 사각형을 바깥으로 넓혀 보이는 테두리가 타일 안쪽에 딱 맞게 한다.
         (NativeMethods.RECT visible, bool dwmSucceeded) = TryGetVisibleBounds(handle);
         WindowFrameBounds.Rect target = WindowFrameBounds.ExpandForInvisibleBorders(
-            tile, ToFrameRect(outer), ToFrameRect(visible), dwmSucceeded);
+            frameBounds, ToFrameRect(outer), ToFrameRect(visible), dwmSucceeded);
 
         bool Matches(NativeMethods.RECT rect, bool allowSmallerBounds) =>
             Math.Abs(rect.Left - target.Left) <= 1 && Math.Abs(rect.Top - target.Top) <= 1 &&

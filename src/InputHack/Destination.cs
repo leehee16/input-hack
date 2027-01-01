@@ -19,21 +19,21 @@ public sealed class Destination
     /// <summary>
     /// 제목에서 뽑은 구분용 핵심 부분(사이트/앱 이름 쪽).
     /// 같은 실행 파일 창이 여럿일 때 제목에 이 부분이 든 창을 찾는다.
-    /// 비어 있으면 WindowTitle에서 뽑아 쓴다(옛 저장 파일 호환).
+    /// 비어 있으면 WindowTitle에서 뽑아 쓴다.
     /// </summary>
     public string TitleKey { get; set; } = "";
     /// <summary>실행 파일 전체 경로. 창 찾기와 실행의 기준이다.</summary>
     public string ExePath { get; set; } = "";
     public string Arguments { get; set; } = "";
+    public string? WorkingDirectory { get; set; }
     public string? CustomIconPng { get; set; }
     public long ViewedTimeTicks { get; set; }
+    /// <summary>액자 너비와 높이에 대한 목적지 표시 크기의 백분율.</summary>
     public int FrameScalePercent { get; set; } = 100;
     /// <summary>웹 탭의 이벤트 기반 알림(제목 읽지 않은 개수·DOM 이벤트·사이트 알림) 사용 여부.</summary>
     public bool WebEventAlerts { get; set; }
     /// <summary>
-    /// 전환 단축키 순환과 사이드바 위쪽 정렬 목록에 둘지 여부. false면 사이드바 맨 아래
-    /// 얇은 구분선 아래에 조용히 놓이고 다음/이전 순환에서 빠진다.
-    /// 옛 destinations.json에는 이 필드가 없으며, 없으면 기본값 true로 읽힌다.
+    /// 전환 단축키와 사이드바 위쪽 그룹에 포함할지 여부. false면 구분선 아래에 표시한다.
     /// </summary>
     public bool InCycle { get; set; } = true;
 

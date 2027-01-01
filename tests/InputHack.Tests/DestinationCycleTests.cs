@@ -7,19 +7,6 @@ public sealed class DestinationCycleTests
 {
     private static Destination D(string name) => new() { Name = name };
 
-    /// <summary>
-    /// 실앱의 사이드바 표시 순서(Order → Arrange)와 같다.
-    /// Order: 실행 중 먼저, 같은 실행 상태끼리 LastViewed 내림차순. Arrange: 현재 탭을 맨 아래로.
-    /// </summary>
-    private static List<Destination> DisplayOrder(
-        IReadOnlyList<Destination> running,
-        Destination? active,
-        Dictionary<Destination, long> lastViewed)
-    {
-        List<Destination> baseOrder = SidebarWheelLayout.Order(running, running.ToHashSet(), lastViewed);
-        return SidebarWheelLayout.Arrange(baseOrder, active);
-    }
-
     [Fact]
     public void NextTarget_NextPicksOldestNotSelected()
     {
@@ -55,9 +42,7 @@ public sealed class DestinationCycleTests
         var visited = new List<Destination>();
         for (int press = 0; press < 4; press++)
         {
-            // 매 단계마다 현재 탭이 맨 아래로 내려가는 재정렬을 다시 계산한다.
-            List<Destination> display = DisplayOrder(running, current, lastViewed);
-            Destination? next = DestinationCycle.NextTarget(display, current, 1, lastViewed);
+            Destination? next = DestinationCycle.NextTarget(running, current, 1, lastViewed);
             Assert.NotNull(next);
             visited.Add(next!);
             current = next;
@@ -70,8 +55,7 @@ public sealed class DestinationCycleTests
         Assert.Equal(4, visited.Distinct().Count());
 
         // 한 바퀴 더 돌면 같은 순서로 다시 시작한다(D).
-        List<Destination> displayAgain = DisplayOrder(running, current, lastViewed);
-        Assert.Same(d, DestinationCycle.NextTarget(displayAgain, current, 1, lastViewed));
+        Assert.Same(d, DestinationCycle.NextTarget(running, current, 1, lastViewed));
     }
 
     [Fact]
@@ -143,7 +127,7 @@ public sealed class DestinationCycleTests
             [c] = 100,
             [excluded] = 400,
         };
-        IReadOnlyList<Destination> display = DisplayOrder([a, b, c, excluded], excluded, lastViewed);
+        IReadOnlyList<Destination> display = [a, b, c, excluded];
         Assert.Same(c, DestinationCycle.NextTarget(display, excluded, 1, lastViewed));
         Assert.Same(a, DestinationCycle.NextTarget(display, excluded, -1, lastViewed));
     }

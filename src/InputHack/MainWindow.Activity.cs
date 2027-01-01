@@ -22,7 +22,7 @@ public partial class MainWindow
             return false;
         if (foreground == OwnHandle)
         {
-            Destination? focused = _focusedWebTile;
+            Destination? focused = _focusedWebDestination;
             if (focused is not null && _webViews.TryGetValue(focused, out var browser) &&
                 browser.IsVisible && browser.IsKeyboardFocusWithin)
                 return focused == destination;
@@ -82,13 +82,7 @@ public partial class MainWindow
         if (!_activity.TryGetValue(destination, out DestinationActivity? activity))
             return;
         activity.HasReply = attention;
-        foreach (var button in IconStack.Children.OfType<System.Windows.Controls.Button>())
-        {
-            if (button.Tag == destination)
-            {
-                SetDestinationStatus(button, _runningDestinations.Contains(destination), attention);
-                break;
-            }
-        }
+        if (_sidebarRows.TryGetValue(destination, out var button))
+            SetDestinationStatus(button, _runningDestinations.Contains(destination), attention);
     }
 }

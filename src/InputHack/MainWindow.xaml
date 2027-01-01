@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:InputHack"
         Title="탭윈도우"
         Width="1100" Height="760"
-        MinWidth="350" MinHeight="250"
+        MinWidth="530" MinHeight="250"
         WindowStyle="None"
         Background="#121212"
         Foreground="#F1F1F1"
@@ -56,7 +56,7 @@
 
         <Style x:Key="DestinationButtonStyle" TargetType="Button">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -69,7 +69,7 @@
                                 <ContentPresenter Margin="9,7,8,7"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="Center"/>
-                                <Border x:Name="DropMarker" Height="2" Margin="5,0" CornerRadius="1"
+                                <Border x:Name="DropMarker" Width="2" Margin="0,5" CornerRadius="1"
                                         Background="{StaticResource AccentBrush}" Visibility="Collapsed"
                                         IsHitTestVisible="False"/>
                             </Grid>
@@ -94,15 +94,81 @@
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
                             </MultiTrigger>
-                            <Trigger Property="local:MainWindow.DropEdge" Value="Top">
-                                <Setter TargetName="DropMarker" Property="VerticalAlignment" Value="Top"/>
+                            <Trigger Property="local:MainWindow.DropEdge" Value="Left">
+                                <Setter TargetName="DropMarker" Property="HorizontalAlignment" Value="Left"/>
                                 <Setter TargetName="DropMarker" Property="Visibility" Value="Visible"/>
                             </Trigger>
-                            <Trigger Property="local:MainWindow.DropEdge" Value="Bottom">
-                                <Setter TargetName="DropMarker" Property="VerticalAlignment" Value="Bottom"/>
+                            <Trigger Property="local:MainWindow.DropEdge" Value="Right">
+                                <Setter TargetName="DropMarker" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="DropMarker" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SidebarPageButtonStyle" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarScrollBarStyle" TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource SidebarPageButtonStyle}" Command="ScrollBar.PageUpCommand"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb MinHeight="16">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="Grip" Background="#55D6D6D6" Width="4" CornerRadius="2"/>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="#99D6D6D6"/>
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="#BBD6D6D6"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource SidebarPageButtonStyle}" Command="ScrollBar.PageDownCommand"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarScrollViewerStyle" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="{TemplateBinding Background}">
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                                    Content="{TemplateBinding Content}"
+                                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical" HorizontalAlignment="Right"
+                                       Style="{StaticResource SidebarScrollBarStyle}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{TemplateBinding VerticalOffset}"/>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -115,7 +181,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="204"/>
+            <ColumnDefinition Width="380"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -148,7 +214,9 @@
         </Border>
 
         <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,1,0">
+                BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,1,0"
+                AllowDrop="True" PreviewDragOver="SidebarRegistration_DragOver"
+                PreviewDrop="SidebarRegistration_Drop" PreviewKeyDown="SidebarRegistration_KeyDown">
             <DockPanel Margin="7,8">
                 <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Content="설정" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Settings_Click">
@@ -166,8 +234,15 @@
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
                         Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
                 <ScrollViewer x:Name="SidebarScrollViewer" VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top">
-                    <StackPanel x:Name="IconStack"/>
+                              HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
+                              Background="Transparent" Focusable="True"
+                              Style="{StaticResource SidebarScrollViewerStyle}">
+                    <StackPanel x:Name="IconStack">
+                        <UniformGrid x:Name="IncludedDestinationsGrid" Columns="2"/>
+                        <Border x:Name="CycleSeparator" Height="1" Margin="0,7,0,8" Visibility="Collapsed"
+                                Background="{StaticResource EdgeBrush}" IsHitTestVisible="False"/>
+                        <UniformGrid x:Name="ExcludedDestinationsGrid" Columns="2"/>
+                    </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>

@@ -99,12 +99,17 @@ public static class ProcessStartDirectory
     }
 
     /// <summary>실행 파일에 줄 작업 디렉터리(실행 환경 값 사용).</summary>
-    public static string WorkingDirectoryFor(string? exePath) =>
-        ResolveWorkingDirectory(
-            exePath,
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    public static string WorkingDirectoryFor(string? exePath, string? shortcutDirectory = null)
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(shortcutDirectory) && Path.IsPathFullyQualified(shortcutDirectory) &&
+            Directory.Exists(shortcutDirectory) && !IsInsideInstallFolder(shortcutDirectory, localAppData))
+            return shortcutDirectory;
+        return ResolveWorkingDirectory(
+            exePath, localAppData,
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             Environment.SystemDirectory);
+    }
 
     /// <summary>사용자 폴더(없으면 시스템 폴더). 실행 파일 경로가 없는 실행(URL 열기 등)이나 업데이트 재시작에 쓴다.</summary>
     public static string FallbackWorkingDirectory() =>

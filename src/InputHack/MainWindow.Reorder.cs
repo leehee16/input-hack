@@ -41,34 +41,35 @@ public partial class MainWindow
             finally
             {
                 _draggedDestination = null;
-                foreach (Button row in IconStack.Children.OfType<Button>())
+                foreach (Button row in _sidebarRows.Values)
                     SetDropEdge(row, "None");
-                UpdateSidebarOrderAndNumbers();
             }
         };
         button.DragOver += (_, e) =>
         {
+            if (!e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
+                return;
             bool canMove = _draggedDestination is { } source && button.Tag is Destination target &&
-                CanReorder(source, target) &&
-                e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
+                CanReorder(source, target);
             e.Effects = canMove ? DragDropEffects.Move : DragDropEffects.None;
-            SetDropEdge(button, canMove ? IsAfterRow(button, e) ? "Bottom" : "Top" : "None");
+            SetDropEdge(button, canMove ? IsAfterCell(button, e) ? "Right" : "Left" : "None");
             e.Handled = true;
         };
         button.DragLeave += (_, _) => SetDropEdge(button, "None");
         button.Drop += (_, e) =>
         {
+            if (!e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
+                return;
             e.Effects = DragDropEffects.None;
             e.Handled = true;
             if (_draggedDestination is { } source && button.Tag is Destination target &&
-                e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false) &&
-                MoveDestination(source, target, IsAfterRow(button, e)))
+                MoveDestination(source, target, IsAfterCell(button, e)))
                 e.Effects = DragDropEffects.Move;
         };
     }
 
-    private static bool IsAfterRow(Button button, DragEventArgs e) =>
-        e.GetPosition(button).Y >= button.ActualHeight / 2;
+    private static bool IsAfterCell(Button button, DragEventArgs e) =>
+        e.GetPosition(button).X >= button.ActualWidth / 2;
 
     private bool MoveDestination(Destination source, Destination target, bool after)
     {
@@ -94,5 +95,6 @@ public partial class MainWindow
         return true;
     }
 
-    private static bool CanReorder(Destination source, Destination target) => !ReferenceEquals(source, target);
+    private static bool CanReorder(Destination source, Destination target) =>
+        !ReferenceEquals(source, target) && source.InCycle == target.InCycle;
 }

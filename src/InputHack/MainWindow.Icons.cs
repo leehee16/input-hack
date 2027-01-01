@@ -85,7 +85,7 @@ public partial class MainWindow
     /// </summary>
     private async Task UpdateFaviconAsync(Destination destination, WebView2 webView, bool allowFallback)
     {
-        if (_closed || destination.CustomIconPng is not null)
+        if (!IsCurrentWebView(destination, webView) || destination.CustomIconPng is not null)
             return;
         CoreWebView2? browser = GetWebCore(webView);
         if (browser is null)
@@ -104,7 +104,7 @@ public partial class MainWindow
             // 오래된 런타임이거나 브라우저가 닫히는 중이면 파비콘 없이 아래 폴백으로 넘어간다.
         }
 
-        if (_closed || destination.CustomIconPng is not null)
+        if (!IsCurrentWebView(destination, webView) || destination.CustomIconPng is not null)
             return;
 
         if (png is { Length: > 0 })
@@ -247,15 +247,25 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         var rename = new MenuItem { Header = "탭 이름 바꾸기…" };
         rename.Click += (_, _) => RenameDestination(destination);
-        var resetName = new MenuItem { Header = "기본 이름으로 복원", IsEnabled = destination.CustomName is not null };
-        resetName.Click += (_, _) => SetDestinationName(destination, null);
+        menu.Items.Add(rename);
         var change = new MenuItem { Header = "아이콘 이미지 변경…" };
         change.Click += (_, _) => ChangeDestinationIcon(destination);
-        var reset = new MenuItem { Header = "기본 아이콘으로 복원", IsEnabled = destination.CustomIconPng is not null };
-        reset.Click += (_, _) => SetCustomDestinationIcon(destination, null);
-        var remove = new MenuItem { Header = "등록 해제" };
-        remove.Click += (_, _) => RemoveDestination(destination);
-        var size = new MenuItem { Header = "칸 안에서 표시 크기" };
+        menu.Items.Add(change);
+        if (destination.CustomName is not null)
+        {
+            var resetName = new MenuItem { Header = "기본 이름으로 복원" };
+            resetName.Click += (_, _) => SetDestinationName(destination, null);
+            menu.Items.Add(resetName);
+        }
+        if (destination.CustomIconPng is not null)
+        {
+            var resetIcon = new MenuItem { Header = "기본 아이콘으로 복원" };
+            resetIcon.Click += (_, _) => SetCustomDestinationIcon(destination, null);
+            menu.Items.Add(resetIcon);
+        }
+
+        menu.Items.Add(new Separator());
+        var size = new MenuItem { Header = "액자 안 표시 크기" };
         foreach (int percent in new[] { 100, 85, 70, 55 })
         {
             var option = new MenuItem
@@ -267,17 +277,26 @@ public partial class MainWindow
             option.Click += (_, _) => ChangeFrameScale(destination, percent);
             size.Items.Add(option);
         }
-        var cycle = new MenuItem { Header = destination.InCycle ? "순환에서 빼기" : "순환에 넣기" };
-        cycle.Click += (_, _) => ToggleDestinationInCycle(destination);
-        menu.Items.Add(rename);
-        menu.Items.Add(resetName);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(change);
-        menu.Items.Add(reset);
         menu.Items.Add(size);
+        var cycle = new MenuItem { Header = destination.InCycle ? "아래로 내리기" : "위로 올리기" };
+        cycle.Click += (_, _) => ToggleDestinationInCycle(destination);
         menu.Items.Add(cycle);
-        menu.Items.Add(new Separator());
         AddWebEventAlertsMenuItem(menu, destination);
+        if (!destination.IsWeb)
+        {
+            var reconnect = new MenuItem { Header = "창 다시 연결…" };
+            reconnect.Click += async (_, _) => await ReconnectAppWindowAsync(destination);
+            menu.Items.Add(reconnect);
+        }
+
+        var close = new MenuItem { Header = "탭 닫기" };
+        menu.Opened += (_, _) => close.IsEnabled = CanCloseDestination(destination);
+        close.Click += (_, _) => CloseDestination(destination);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(close);
+        menu.Items.Add(new Separator());
+        var remove = new MenuItem { Header = "등록 해제" };
+        remove.Click += (_, _) => RemoveDestination(destination);
         menu.Items.Add(remove);
         return menu;
     }
