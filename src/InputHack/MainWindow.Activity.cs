@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace InputHack;
 
@@ -8,6 +10,8 @@ public partial class MainWindow
     private sealed class DestinationActivity
     {
         public long LastViewed { get; set; } = Stopwatch.GetTimestamp();
+        public bool IsViewing { get; set; }
+        public long? LeftAt { get; set; }
         public bool HasReply { get; set; }
     }
 
@@ -33,11 +37,12 @@ public partial class MainWindow
 
     private bool UpdateDestinationActivity(Destination destination, bool running, bool viewing, long now)
     {
-        var label = _activityLabels[destination];
+        var (status, total) = _activityLabels[destination];
         if (!running)
         {
             _activity.Remove(destination);
-            label.Visibility = Visibility.Hidden;
+            status.Visibility = Visibility.Hidden;
+            total.Visibility = Visibility.Hidden;
             return false;
         }
 
@@ -47,22 +52,59 @@ public partial class MainWindow
             _activity.Add(destination, activity);
         }
 
+        if (viewing || activity.IsViewing)
+            activity.LastViewed = now;
+        if (viewing)
+            activity.HasReply = false;
+        else if (activity.IsViewing)
+            activity.LeftAt = now;
+        activity.IsViewing = viewing;
+
+        string statusDetail;
+        string statusBrush;
         if (viewing)
         {
-            activity.LastViewed = now;
-            activity.HasReply = false;
+            long ticks = _viewedDestination == destination ? _viewingSession?.ViewedTimeTicks ?? 0 : 0;
+            statusDetail = $"보는 중 {FormatSidebarDuration(TimeSpan.FromTicks(ticks), includeSeconds: true)}";
+            status.Text = statusDetail;
+            statusBrush = "RunningStatusBrush";
         }
+        else if (activity.LeftAt is { } leftAt)
+        {
+            TimeSpan away = Stopwatch.GetElapsedTime(leftAt, now);
+            statusDetail = $"떠난 지 {FormatSidebarDuration(away, includeSeconds: true)}";
+            status.Text = $"떠난 지 {FormatSidebarDuration(away)}";
+            statusBrush = "AttentionStatusBrush";
+        }
+        else
+        {
+            statusDetail = "이번 실행에서 본 기록 없음";
+            status.Text = "아직 안 봄";
+            statusBrush = "MutedTextBrush";
+        }
+        status.Foreground = (Brush)FindResource(statusBrush);
 
-        TimeSpan elapsed = viewing ? TimeSpan.FromTicks(destination.ViewedTimeTicks)
-            : Stopwatch.GetElapsedTime(activity.LastViewed, now);
-        label.Text = FormatSidebarDuration(elapsed);
-        label.ToolTip = viewing ? "누적 사용 시간" : "마지막으로 본 뒤 지난 시간";
-        label.Visibility = Visibility.Visible;
+        TimeSpan accumulated = TimeSpan.FromTicks(Math.Max(0, destination.ViewedTimeTicks));
+        total.Text = $"누적 {FormatSidebarDuration(accumulated)}";
+        ((ToolTip)status.ToolTip).Content = statusDetail;
+        ((ToolTip)total.ToolTip).Content = $"누적 {FormatSidebarDuration(accumulated, includeSeconds: true)}";
+        status.Visibility = Visibility.Visible;
+        total.Visibility = Visibility.Visible;
         return activity.HasReply;
     }
 
-    private static string FormatSidebarDuration(TimeSpan elapsed)
+    private static string FormatSidebarDuration(TimeSpan elapsed, bool includeSeconds = false)
     {
+        if (includeSeconds)
+        {
+            string seconds = $"{elapsed.Seconds}초";
+            if (elapsed.TotalDays >= 1)
+                return $"{elapsed.Days}일 {elapsed.Hours}시간 {elapsed.Minutes}분 {seconds}";
+            if (elapsed.TotalHours >= 1)
+                return $"{elapsed.Hours}시간 {elapsed.Minutes}분 {seconds}";
+            return elapsed.TotalMinutes >= 1 ? $"{elapsed.Minutes}분 {seconds}" : seconds;
+        }
+
         if (elapsed.TotalMinutes < 1)
             return "1분 미만";
         if (elapsed.TotalDays >= 1)

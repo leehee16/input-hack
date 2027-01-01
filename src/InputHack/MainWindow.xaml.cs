@@ -195,15 +195,14 @@ public partial class MainWindow : Window
             if (!IsCurrentActivation(destination, version))
                 return;
             if (destination.IsWeb)
-                await ActivateWebAsync(destination);
+                await ActivateWebAsync(destination, version);
             else
                 await ActivateAppAsync(destination, version, allowLaunch);
+
+            if (IsCurrentActivation(destination, version) && _active == destination)
+                await FocusDestinationInputAsync(destination, version);
             if (IsCurrentActivation(destination, version))
-            {
                 RefreshRunningStates();
-                if (_active == destination)
-                    await FocusDestinationInputAsync(destination, version);
-            }
         }
         finally
         {
@@ -215,7 +214,7 @@ public partial class MainWindow : Window
     private bool IsCurrentActivation(Destination destination, int version) =>
         !_closed && version == _activationVersion && _state.Destinations.Contains(destination);
 
-    private async Task ActivateWebAsync(Destination destination)
+    private async Task ActivateWebAsync(Destination destination, int version)
     {
         if (!TrySwitchAwayFromApp())
             return;
@@ -225,13 +224,12 @@ public partial class MainWindow : Window
         if (!_webViews.TryGetValue(destination, out var existing) || GetWebCore(existing) is null)
             ShowPlaceholder("웹 목적지를 여는 중…");
         WebView2? webView = await EnsureDestinationWebViewAsync(destination);
-        if (webView is null || _active != destination || !IsCurrentWebView(destination, webView))
+        if (webView is null || !IsCurrentActivation(destination, version) ||
+            _active != destination || !IsCurrentWebView(destination, webView))
             return;
         SyncFrameContent();
         FrameMessage.Visibility = Visibility.Collapsed;
         BringDestinationToForeground(OwnHandle);
-        if (NativeMethods.GetForegroundWindow() == OwnHandle)
-            webView.Focus();
     }
 
     private readonly Dictionary<Destination, Task<WebView2?>> _webLoads = new();

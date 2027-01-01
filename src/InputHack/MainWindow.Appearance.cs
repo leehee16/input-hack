@@ -31,7 +31,7 @@ public partial class MainWindow
     public static void SetDestinationHover(DependencyObject element, bool value) =>
         element.SetValue(DestinationHoverProperty, value);
 
-    private readonly Dictionary<Destination, TextBlock> _activityLabels = new();
+    private readonly Dictionary<Destination, (TextBlock Status, TextBlock Total)> _activityLabels = new();
 
     private void ApplyDestinationButtonAppearance(Button button)
     {
@@ -92,10 +92,21 @@ public partial class MainWindow
             Foreground = (Brush)FindResource("MutedTextBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Hidden,
+            ToolTip = new ToolTip(),
+        };
+        var totalLabel = new TextBlock
+        {
+            FontSize = 11,
+            MinHeight = 15,
+            Foreground = (Brush)FindResource("MutedTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Hidden,
+            ToolTip = new ToolTip(),
         };
         var captions = new StackPanel { Margin = new Thickness(7, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
         captions.Children.Add(title);
         captions.Children.Add(activityLabel);
+        captions.Children.Add(totalLabel);
         Grid.SetColumn(captions, 1);
         row.Children.Add(captions);
 
@@ -125,7 +136,7 @@ public partial class MainWindow
         };
         Grid.SetColumn(runningDot, 2);
         row.Children.Add(runningDot);
-        _activityLabels[destination] = activityLabel;
+        _activityLabels[destination] = (activityLabel, totalLabel);
         button.Content = row;
     }
 
