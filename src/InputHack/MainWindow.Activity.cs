@@ -7,6 +7,8 @@ namespace InputHack;
 
 public partial class MainWindow
 {
+    private static readonly TimeSpan AwayAttentionThreshold = TimeSpan.FromMinutes(30);
+
     private sealed class DestinationActivity
     {
         public long LastViewed { get; set; } = Stopwatch.GetTimestamp();
@@ -37,7 +39,7 @@ public partial class MainWindow
 
     private bool UpdateDestinationActivity(Destination destination, bool running, bool viewing, long now)
     {
-        var (status, total) = _activityLabels[destination];
+        var (status, total, statusIcon) = _activityLabels[destination];
         if (!running)
         {
             _activity.Remove(destination);
@@ -60,34 +62,38 @@ public partial class MainWindow
             activity.LeftAt = now;
         activity.IsViewing = viewing;
 
-        string statusDetail;
+        string? statusDetail;
         string statusBrush;
         if (viewing)
         {
             long ticks = _viewedDestination == destination ? _viewingSession?.ViewedTimeTicks ?? 0 : 0;
-            statusDetail = $"보는 중 {FormatSidebarDuration(TimeSpan.FromTicks(ticks), includeSeconds: true)}";
+            statusDetail = FormatSidebarDuration(TimeSpan.FromTicks(ticks), includeSeconds: true);
             status.Text = statusDetail;
             statusBrush = "RunningStatusBrush";
+            statusIcon.Data = ViewingDurationIcon;
         }
         else if (activity.LeftAt is { } leftAt)
         {
             TimeSpan away = Stopwatch.GetElapsedTime(leftAt, now);
-            statusDetail = $"떠난 지 {FormatSidebarDuration(away, includeSeconds: true)}";
-            status.Text = $"떠난 지 {FormatSidebarDuration(away)}";
-            statusBrush = "AttentionStatusBrush";
+            statusDetail = FormatSidebarDuration(away, includeSeconds: true);
+            status.Text = FormatSidebarDuration(away);
+            statusBrush = away >= AwayAttentionThreshold ? "AttentionStatusBrush" : "AwayStatusBrush";
+            statusIcon.Data = AwayDurationIcon;
         }
         else
         {
-            statusDetail = "이번 실행에서 본 기록 없음";
-            status.Text = "아직 안 봄";
+            statusDetail = null;
+            status.Text = "—";
             statusBrush = "MutedTextBrush";
+            statusIcon.Data = null;
         }
         status.Foreground = (Brush)FindResource(statusBrush);
 
         TimeSpan accumulated = TimeSpan.FromTicks(Math.Max(0, destination.ViewedTimeTicks));
-        total.Text = $"누적 {FormatSidebarDuration(accumulated)}";
+        total.Text = FormatSidebarDuration(accumulated);
         ((ToolTip)status.ToolTip).Content = statusDetail;
-        ((ToolTip)total.ToolTip).Content = $"누적 {FormatSidebarDuration(accumulated, includeSeconds: true)}";
+        ToolTipService.SetIsEnabled(status, statusDetail is not null);
+        ((ToolTip)total.ToolTip).Content = FormatSidebarDuration(accumulated, includeSeconds: true);
         status.Visibility = Visibility.Visible;
         total.Visibility = Visibility.Visible;
         return activity.HasReply;

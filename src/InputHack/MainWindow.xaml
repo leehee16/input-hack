@@ -21,6 +21,7 @@
         <SolidColorBrush x:Key="AccentBrush" Color="#D6D6D6"/>
         <SolidColorBrush x:Key="InactiveStatusBrush" Color="#7A7A7A"/>
         <SolidColorBrush x:Key="RunningStatusBrush" Color="#6DD99A"/>
+        <SolidColorBrush x:Key="AwayStatusBrush" Color="#9BB7C9"/>
         <SolidColorBrush x:Key="AttentionStatusBrush" Color="#FF777B"/>
         <SolidColorBrush x:Key="EnabledSurfaceBrush" Color="#21402E"/>
         <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#343434"/>
@@ -66,7 +67,7 @@
                                 Margin="4,0,4,4"
                                 BorderBrush="Transparent" BorderThickness="1">
                             <Grid>
-                                <ContentPresenter Margin="9,7,8,7"
+                                <ContentPresenter Margin="5,7,4,7"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="Center"/>
                                 <Border x:Name="DropMarker" Width="2" Margin="0,5" CornerRadius="1"

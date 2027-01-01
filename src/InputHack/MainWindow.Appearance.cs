@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
+using Path = System.Windows.Shapes.Path;
 
 namespace InputHack;
 
@@ -31,7 +32,14 @@ public partial class MainWindow
     public static void SetDestinationHover(DependencyObject element, bool value) =>
         element.SetValue(DestinationHoverProperty, value);
 
-    private readonly Dictionary<Destination, (TextBlock Status, TextBlock Total)> _activityLabels = new();
+    private static readonly Geometry ViewingDurationIcon = Geometry.Parse(
+        "M 1,6 C 3.8,1 8.2,1 11,6 C 8.2,11 3.8,11 1,6 Z M 7.5,6 A 1.5,1.5 0 1 0 4.5,6 A 1.5,1.5 0 1 0 7.5,6 Z");
+    private static readonly Geometry AwayDurationIcon = Geometry.Parse(
+        "M 1,2 V 5 H 4 M 1,5 A 5,5 0 1 1 2,9 M 6,3.5 V 6.5 L 8,7.5");
+    private static readonly Geometry TotalDurationIcon = Geometry.Parse(
+        "M 2,1 H 10 M 2,11 H 10 M 3,1 V 3 L 6,6 L 3,9 V 11 M 9,1 V 3 L 6,6 L 9,9 V 11");
+
+    private readonly Dictionary<Destination, (TextBlock Status, TextBlock Total, Path StatusIcon)> _activityLabels = new();
 
     private void ApplyDestinationButtonAppearance(Button button)
     {
@@ -42,7 +50,7 @@ public partial class MainWindow
         Selector.SetIsSelected(button, ReferenceEquals(destination, _active));
 
         var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -103,10 +111,18 @@ public partial class MainWindow
             Visibility = Visibility.Hidden,
             ToolTip = new ToolTip(),
         };
-        var captions = new StackPanel { Margin = new Thickness(7, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        var timingRow = new Grid();
+        timingRow.ColumnDefinitions.Add(new ColumnDefinition());
+        timingRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+        timingRow.ColumnDefinitions.Add(new ColumnDefinition());
+        var statusCell = CreateDurationCell(activityLabel, null, out Path statusIcon);
+        timingRow.Children.Add(statusCell);
+        var totalCell = CreateDurationCell(totalLabel, TotalDurationIcon, out _);
+        Grid.SetColumn(totalCell, 2);
+        timingRow.Children.Add(totalCell);
+        var captions = new StackPanel { Margin = new Thickness(3, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
         captions.Children.Add(title);
-        captions.Children.Add(activityLabel);
-        captions.Children.Add(totalLabel);
+        captions.Children.Add(timingRow);
         Grid.SetColumn(captions, 1);
         row.Children.Add(captions);
 
@@ -136,8 +152,30 @@ public partial class MainWindow
         };
         Grid.SetColumn(runningDot, 2);
         row.Children.Add(runningDot);
-        _activityLabels[destination] = (activityLabel, totalLabel);
+        _activityLabels[destination] = (activityLabel, totalLabel, statusIcon);
         button.Content = row;
+    }
+
+    private static DockPanel CreateDurationCell(TextBlock label, Geometry? geometry, out Path icon)
+    {
+        icon = new Path
+        {
+            Data = geometry,
+            Width = 10,
+            Height = 10,
+            Margin = new Thickness(0, 0, 2, 0),
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1,
+            StrokeLineJoin = PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(TextBlock.Foreground)) { Source = label });
+        icon.SetBinding(VisibilityProperty, new Binding(nameof(TextBlock.Visibility)) { Source = label });
+        var cell = new DockPanel();
+        cell.Children.Add(icon);
+        cell.Children.Add(label);
+        return cell;
     }
 
     private void UpdateDestinationSelection()
