@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using System.Windows.Threading;
 
 namespace InputHack;
 
@@ -17,36 +18,26 @@ public partial class MainWindow
             if (canFocus(editor)) lastInput = editor;
           }, true);
 
-          const directKeyFields = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=password], input[type=number], input[type=date], input[type=time], input[type=month], input[type=week], input[type=datetime-local]';
-          let editorFocused = false;
-          const reportEditorFocus = () => {
-            let field = document.activeElement;
-            while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-            const focused = document.hasFocus() && !!field && (field.isContentEditable ||
-              (field.matches(directKeyFields) && !field.matches(':disabled')));
-            if (focused === editorFocused) return;
-            editorFocused = focused;
-            window.chrome?.webview?.postMessage(focused ? 'InputHack.editorFocus:1' : 'InputHack.editorFocus:0');
-          };
-          const scheduleFocusReport = () => queueMicrotask(reportEditorFocus);
-          document.addEventListener('focusin', scheduleFocusReport, true);
-          document.addEventListener('focusout', scheduleFocusReport, true);
-          window.addEventListener('focus', scheduleFocusReport);
-          window.addEventListener('blur', scheduleFocusReport);
-          window.addEventListener('pageshow', scheduleFocusReport);
-          reportEditorFocus();
+          const editorFields = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=password], input[type=number], input[type=date], input[type=time], input[type=month], input[type=week], input[type=datetime-local]';
+          let composing = false;
+          document.addEventListener('compositionstart', () => { composing = true; }, true);
+          document.addEventListener('compositionend', () => { composing = false; }, true);
+          window.addEventListener('blur', () => { composing = false; });
 
           window[Symbol.for('InputHack.focusEditor')] = () => {
-            if (!document.hasFocus()) return;
-            const current = document.activeElement;
-            if (canFocus(current) || current?.tagName === 'IFRAME') return;
+            if (!document.hasFocus()) return false;
+            if (composing) return true;
+            let current = document.activeElement;
+            while (current?.shadowRoot?.activeElement) current = current.shadowRoot.activeElement;
+            if (current?.isContentEditable || current?.matches(editorFields) || current?.tagName === 'IFRAME') return true;
             if (canFocus(lastInput)) {
-              lastInput.focus();
-              return;
+              lastInput.focus({ preventScroll: true });
+              return true;
             }
             const inputs = [...document.querySelectorAll(selector)].filter(canFocus);
             const editor = inputs.find(el => el.matches('textarea, [contenteditable]'));
-            (editor ?? inputs[0])?.focus();
+            (editor ?? inputs[0])?.focus({ preventScroll: true });
+            return true;
           };
         })();
         """;
@@ -163,12 +154,28 @@ public partial class MainWindow
 
         if (destination.IsWeb)
         {
+            // Wait for the hosted HWND to be shown before handing it keyboard focus.
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            if (!IsCurrentActivation(destination, version) || _active != destination ||
+                NativeMethods.GetForegroundWindow() != target)
+                return;
             if (!_webViews.TryGetValue(destination, out var webView) || GetWebCore(webView) is not { } browser)
                 return;
-            webView.Focus();
+            if (!webView.IsKeyboardFocusWithin)
+                webView.Focus();
             try
             {
-                await browser.ExecuteScriptAsync("window[Symbol.for('InputHack.focusEditor')]?.()");
+                const string restoreEditor = "window[Symbol.for('InputHack.focusEditor')]?.()";
+                string result = await browser.ExecuteScriptAsync(restoreEditor);
+                if (result == "false")
+                {
+                    // Chromium can receive native focus just after the first script runs.
+                    await Task.Delay(35);
+                    if (IsCurrentActivation(destination, version) && _active == destination &&
+                        IsCurrentWebView(destination, webView) && webView.IsKeyboardFocusWithin &&
+                        NativeMethods.GetForegroundWindow() == target)
+                        await browser.ExecuteScriptAsync(restoreEditor);
+                }
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException)
             {
@@ -181,7 +188,9 @@ public partial class MainWindow
         if (previous is { Child: var child } && NativeMethods.IsChild(target, child))
         {
             uint thread = NativeMethods.GetWindowThreadProcessId(child, out _);
-            RunWithInputQueue(thread, () => NativeMethods.SetFocus(child));
+            var info = new NativeMethods.GUITHREADINFO { Size = Marshal.SizeOf<NativeMethods.GUITHREADINFO>() };
+            if (thread != 0 && NativeMethods.GetGUIThreadInfo(thread, ref info) && info.Focus != child)
+                RunWithInputQueue(thread, () => NativeMethods.SetFocus(child));
         }
 
         try
@@ -202,6 +211,18 @@ public partial class MainWindow
         if (!StillActive())
             return;
 
+        try
+        {
+            AutomationElement? focused = AutomationElement.FocusedElement;
+            NativeMethods.GetWindowThreadProcessId(handle, out uint processId);
+            if (focused is not null && focused.Current.ProcessId == processId && IsEditable(focused))
+                return;
+        }
+        catch (Exception ex) when (IsAutomationFailure(ex))
+        {
+            // Try the last known editor or search the active window.
+        }
+
         if (previous is not null)
         {
             try
@@ -220,10 +241,6 @@ public partial class MainWindow
 
         try
         {
-            AutomationElement? focused = AutomationElement.FocusedElement;
-            if (focused is not null && IsEditable(focused))
-                return;
-
             AutomationElement window = AutomationElement.FromHandle(handle);
             var edit = new AndCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
