@@ -39,7 +39,8 @@ public partial class MainWindow
     private static readonly Geometry TotalDurationIcon = Geometry.Parse(
         "M 2,1 H 10 M 2,11 H 10 M 3,1 V 3 L 6,6 L 3,9 V 11 M 9,1 V 3 L 6,6 L 9,9 V 11");
 
-    private readonly Dictionary<Destination, (TextBlock Status, TextBlock Total, Path StatusIcon)> _activityLabels = new();
+    private readonly Dictionary<Destination,
+        (TextBlock Status, TextBlock Total, Path StatusIcon, TextBlock StatusDetail, TextBlock TotalDetail)> _activityLabels = new();
 
     private void ApplyDestinationButtonAppearance(Button button)
     {
@@ -100,7 +101,6 @@ public partial class MainWindow
             Foreground = (Brush)FindResource("MutedTextBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Hidden,
-            ToolTip = new ToolTip(),
         };
         var totalLabel = new TextBlock
         {
@@ -109,7 +109,6 @@ public partial class MainWindow
             Foreground = (Brush)FindResource("MutedTextBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Hidden,
-            ToolTip = new ToolTip(),
         };
         var timingRow = new Grid();
         timingRow.ColumnDefinitions.Add(new ColumnDefinition());
@@ -152,8 +151,55 @@ public partial class MainWindow
         };
         Grid.SetColumn(runningDot, 2);
         row.Children.Add(runningDot);
-        _activityLabels[destination] = (activityLabel, totalLabel, statusIcon);
+        var statusDetail = new TextBlock { Visibility = Visibility.Collapsed };
+        statusDetail.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(TextBlock.Foreground)) { Source = activityLabel });
+        var statusLine = CreateDurationCell(statusDetail, null, out Path detailIcon);
+        detailIcon.SetBinding(Path.DataProperty, new Binding(nameof(Path.Data)) { Source = statusIcon });
+        statusLine.SetBinding(VisibilityProperty, new Binding(nameof(TextBlock.Visibility)) { Source = statusDetail });
+        var totalDetail = new TextBlock { Foreground = totalLabel.Foreground };
+        var totalLine = CreateDurationCell(totalDetail, TotalDurationIcon, out _);
+        _activityLabels[destination] = (activityLabel, totalLabel, statusIcon, statusDetail, totalDetail);
         button.Content = row;
+        button.ToolTip = CreateDestinationToolTip(button, destination, statusLine, totalLine);
+        ToolTipService.SetShowDuration(button, int.MaxValue);
+    }
+
+    private ToolTip CreateDestinationToolTip(Button target, Destination destination,
+        FrameworkElement statusLine, FrameworkElement totalLine)
+    {
+        var detail = new StackPanel();
+        detail.Children.Add(new TextBlock
+        {
+            Text = destination.DisplayName,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        detail.Children.Add(statusLine);
+        detail.Children.Add(totalLine);
+        detail.Children.Add(new TextBlock
+        {
+            Text = destination.IsWeb ? destination.Url : destination.ExePath,
+            Foreground = (Brush)FindResource("MutedTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0),
+        });
+        if (destination.UsesWebEventAlerts)
+            detail.Children.Add(new TextBlock { Text = "웹 이벤트 알림 · 켜짐", Margin = new Thickness(0, 4, 0, 0) });
+
+        return new ToolTip
+        {
+            Content = detail,
+            Placement = PlacementMode.Right,
+            PlacementTarget = target,
+            HorizontalOffset = 8,
+            MaxWidth = 340,
+            Padding = new Thickness(10, 8, 10, 8),
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("EdgeBrush"),
+            Foreground = Foreground,
+            IsHitTestVisible = false,
+        };
     }
 
     private static DockPanel CreateDurationCell(TextBlock label, Geometry? geometry, out Path icon)
@@ -161,11 +207,11 @@ public partial class MainWindow
         icon = new Path
         {
             Data = geometry,
-            Width = 10,
-            Height = 10,
+            Width = 8,
+            Height = 8,
             Margin = new Thickness(0, 0, 2, 0),
             Stretch = Stretch.Uniform,
-            StrokeThickness = 1,
+            StrokeThickness = 0.9,
             StrokeLineJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,

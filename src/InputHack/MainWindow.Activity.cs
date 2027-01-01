@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace InputHack;
@@ -39,10 +38,13 @@ public partial class MainWindow
 
     private bool UpdateDestinationActivity(Destination destination, bool running, bool viewing, long now)
     {
-        var (status, total, statusIcon) = _activityLabels[destination];
+        var (status, total, statusIcon, statusDetailLabel, totalDetailLabel) = _activityLabels[destination];
+        TimeSpan accumulated = TimeSpan.FromTicks(Math.Max(0, destination.ViewedTimeTicks));
+        totalDetailLabel.Text = FormatSidebarDuration(accumulated, includeSeconds: true);
         if (!running)
         {
             _activity.Remove(destination);
+            statusDetailLabel.Visibility = Visibility.Collapsed;
             status.Visibility = Visibility.Hidden;
             total.Visibility = Visibility.Hidden;
             return false;
@@ -89,11 +91,9 @@ public partial class MainWindow
         }
         status.Foreground = (Brush)FindResource(statusBrush);
 
-        TimeSpan accumulated = TimeSpan.FromTicks(Math.Max(0, destination.ViewedTimeTicks));
         total.Text = FormatSidebarDuration(accumulated);
-        ((ToolTip)status.ToolTip).Content = statusDetail;
-        ToolTipService.SetIsEnabled(status, statusDetail is not null);
-        ((ToolTip)total.ToolTip).Content = FormatSidebarDuration(accumulated, includeSeconds: true);
+        statusDetailLabel.Text = statusDetail ?? "";
+        statusDetailLabel.Visibility = statusDetail is null ? Visibility.Collapsed : Visibility.Visible;
         status.Visibility = Visibility.Visible;
         total.Visibility = Visibility.Visible;
         return activity.HasReply;

@@ -132,13 +132,9 @@ public partial class MainWindow : Window
                 Source = GetDestinationIcon(destination),
             };
 
-            string alertTooltip = destination.UsesWebEventAlerts ? "\n웹 이벤트 알림 · 켜짐" : "";
             var button = new Button
             {
                 Tag = destination,
-                ToolTip = (destination.IsWeb
-                    ? $"{destination.DisplayName}\n{destination.Url}\n오른쪽 클릭: 목적지 메뉴"
-                    : $"{destination.DisplayName}\n{destination.ExePath}\n오른쪽 클릭: 목적지 메뉴") + alertTooltip,
                 Cursor = Cursors.Hand,
             };
             button.Click += async (_, _) => await ActivateAsync(destination);
