@@ -37,25 +37,25 @@ public static class WindowFrameBounds
     }
 
     /// <summary>
-    /// 목표 타일 사각형(<paramref name="tile"/>)에 보이는 창이 딱 맞도록, 보이지 않는 테두리만큼
+    /// 목표 액자 사각형(<paramref name="frameBounds"/>)에 보이는 창이 딱 맞도록, 보이지 않는 테두리만큼
     /// 바깥으로 넓힌 창 사각형(GetWindowRect 기준)을 돌려준다.
     /// targetLeft = tileLeft - leftInset, targetTop = tileTop - topInset,
     /// targetRight = tileRight + rightInset, targetBottom = tileBottom + bottomInset.
     /// DWM 조회 실패 등으로 보정할 수 없으면 원본 타일 사각형을 그대로 돌려준다.
     /// </summary>
     public static Rect ExpandForInvisibleBorders(
-        Rect tile, Rect windowRect, Rect visibleFrame, bool dwmSucceeded)
+        Rect frameBounds, Rect windowRect, Rect visibleFrame, bool dwmSucceeded)
     {
         if (!dwmSucceeded)
-            return tile;
+            return frameBounds;
 
         (int left, int top, int right, int bottom) =
             InvisibleBorderInsets(windowRect, visibleFrame, dwmSucceeded);
         return new Rect(
-            tile.Left - left,
-            tile.Top - top,
-            tile.Right + right,
-            tile.Bottom + bottom);
+            frameBounds.Left - left,
+            frameBounds.Top - top,
+            frameBounds.Right + right,
+            frameBounds.Bottom + bottom);
     }
 
     private static int Sanitize(int inset) =>

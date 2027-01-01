@@ -33,32 +33,28 @@
     목적지마다 탭을 유지해서 초안이 남고, 로그인은 프로그램 전용 프로필(`%AppData%\InputHack\WebView2Profile`)에 저장된다.
     파비콘은 WebView2가 가진 PNG(`GetFaviconAsync`)를 96×96 이하로 디스크 캐시(`%AppData%\InputHack\favicons`)에 저장해
     탭을 열지 않아도 보여 준다. 브라우저가 파비콘을 주지 못할 때만 목적지마다 한 번 Google 파비콘 서비스로 조용히 폴백한다.
-- **＋ 등록**: 주소를 넣으면 웹 목적지, 열린 창 목록에서 고르거나(더블클릭) 실행 파일을 직접 고르면 앱 목적지가 된다.
-  앱 목적지 등록 이름은 창 제목으로 정해지고, 창 제목·제목 핵심 부분·실행 파일 경로를 저장한다.
+- **＋ 등록**을 열면 복사해 둔 웹 주소가 자동으로 선택된다. `Enter`를 눌러 등록하거나, 사이드바에 포커스가 있을 때 `Ctrl+V`로 바로 등록할 수 있다.
+  웹 주소, `.url`, `.lnk`, `.exe` 파일을 사이드바에 끌어 놓아도 등록된다. `.lnk`의 실행 인자와 작업 폴더는 앱을 열 때 사용한다.
+  열린 창 목록에서 창을 한 번 누르면 그 창에 연결된다. 실행 파일을 직접 고르는 방식도 사용할 수 있다.
 - **아이콘 클릭**: 웹 목적지는 내장 브라우저 탭을, 앱 목적지는 해당 창을 액자로 옮겨 앞으로 가져온다.
   다른 목적지로 바꾸면 이전 앱 창은 숨기지 않고 액자 바로 뒤(z-order)로 내려 둔다.
   액자가 클릭·우클릭으로 활성화될 때도 액자 영역의 빈 판이 드러나지 않고 우클릭 메뉴 팝업도 가려지지 않는다.
   모달 대화상자가 열려 있는 동안에는 앱 창을 액자 바로 뒤로 내려 대화상자가 덮이지 않게 하고, 닫히면 되돌린다.
   뒤에 가려 둔 앱이 스스로 앞으로 나오면 다시 액자 뒤로 내린다.
   등록을 해제하거나 프로그램을 닫으면 관리하던 앱 창의 처음 위치·크기·표시 상태·앞뒤 순서를 복원한다.
-- **사이드바는 목록 하나다.** 위 → 아래 순서는 실행 중인 목적지 먼저, 그 안에서
-  **LastViewed 내림차순(방금 본 탭·초시계 0이 맨 위 → 점점 오래 안 본 탭이 아래)** → **지금 보고 있는 탭(맨 아래)** → 미실행 목적지다.
-  순환에서 뺀(**순환에서 빼기**) 목적지는 그 아래 **얇은 1px 구분선** 아래에 등록 순서 그대로 조용히 나열된다.
-  구분선 아래 탭을 보고 있어도 위쪽 목록 순서·기준점은 그대로다.
-  알림(빨간 점)은 표시만 하고 순서를 바꾸지 않는다.
-  지금 보고 있는 탭은 사이드바 세로 **72% 지점**에 놓이고, 모든 탭이 같은 크기·선명도(100%·1.00)로 보인다.
-  현재 탭이 없으면 목록의 마지막 항목을 기준으로 삼는다.
-  선택된 현재 탭은 배경 톤으로만 구분하고, hover 배경은 실제 포인터 아래 항목 한 곳에만 켠다.
-  목록 자체는 목적지를 위아래로 끌어 순서를 바꿀 수 있다.
+- 사이드바는 **2열**이다. 각 그룹은 등록하거나 끌어서 정한 순서대로 왼쪽부터 줄을 채운다.
+  1px 구분선 아래에는 전환 단축키 순환에서 제외한 탭이 표시된다. 탭 선택, 실행 상태, 알림은 배치에 영향을 주지 않는다.
+  탭이 화면 높이를 넘으면 사이드바 오른쪽에 얇은 스크롤바가 나타난다.
 - 목적지 옆 상태 점은 항상 표시된다. 실행 중이면 초록색, 꺼져 있으면 회색이다(1초마다 확인).
   실행 중인 목적지에는 시간 하나만 표시된다 — 보고 있는 창은 누적 사용 시간, 다른 창은 마지막으로 본 뒤 지난 시간.
   누적 시간에는 실제로 목적지를 보고 있던 시간만 더하며, **설정 → 사용 기록**에서 목적지별 시작·종료 시각과 사용 시간을 볼 수 있다.
 - **웹 이벤트 알림**: 내장 웹 탭의 우클릭 메뉴에서 켤 수 있다. 탭 제목 앞의 읽지 않은 개수(`(3) Inbox` 등)가 늘거나
   사이트가 알림을 보낼 때, ChatGPT에서는 답변 스트리밍이 끝나고 내용이 멈추면 그 탭의 점이 빨간색이 된다.
   빨간 점은 그 목적지를 다시 보면 꺼진다. 화면 캡처나 영역 지정은 하지 않는다.
-- 아이콘 오른쪽 클릭 메뉴에서 탭 이름·아이콘을 바꾸거나 기본값으로 복원하고,
-  **순환에서 빼기 / 순환에 넣기**로 전환 단축키 순환과 위쪽 정렬에서 잠시 빼거나 다시 넣고, 웹 탭은 이벤트 알림을 켜고,
-  **칸 안에서 표시 크기**(100%, 85%, 70%, 55%)를 고르거나 등록을 해제할 수 있다.
+- 아이콘 우클릭 메뉴에서 탭 이름과 아이콘을 바꾸고, 변경한 항목은 기본값으로 복원할 수 있다.
+  **아래로 내리기 / 위로 올리기**는 탭을 구분선 아래 또는 위로 옮겨 전환 단축키 순환 대상을 바꾼다.
+  **탭 닫기**를 누르면 등록은 유지되고 웹 탭이 닫히거나 외부 앱에 종료를 요청한다. **등록 해제**는 탭을 목록에서 제거한다.
+  외부 앱 탭은 **창 다시 연결…**에서 다른 열린 창을 고를 수 있다. **액자 안 표시 크기**(100%, 85%, 70%, 55%)도 고를 수 있다.
 - **전환 단축키**: 기본 `Ctrl+.`(다음 목적지), `Ctrl+,`(이전 목적지).
   `다음`은 실행 중이면서 지금 탭이 아닌 목적지 중 **가장 오래 안 본 탭**으로, `이전`은 **방금 보던 탭**으로 간다.
   순환에서 뺀 탭은 후보에서 빠지며, 그 탭을 보고 있다가 누르면 순환 대상 중 가장 오래 안 본/방금 보던 탭으로 간다.
@@ -71,7 +67,7 @@
   숫자 키·Tab을 강제로 가로채는 저수준 키보드 훅은 두지 않는다.
 - **고정 켜짐/꺼짐** 버튼으로 맨 위 고정을 끄고 켤 수 있다(상태 저장). 오른쪽 아래 모서리로 크기를 바꾼다.
 - 등록 정보와 창 위치/크기는 `%AppData%\InputHack\destinations.json`에 저장된다.
-  옛 저장 파일에 남은 `InTabGroup`·`AlertRegion`·`DirectKeysEnabled` 필드는 그냥 무시하고 읽는다.
+  파일을 읽을 수 없으면 원본을 보존한다. 새 설정으로 시작할 때는 같은 폴더에 `destinations.<ID>.bak.json`을 남긴다.
 
 ## 설계
 
@@ -80,13 +76,15 @@
 - 창 열거·이동은 Win32 API P/Invoke: `EnumWindows`, `GetWindowText`, `GetWindowThreadProcessId`, `SetWindowPos`,
   `SetForegroundWindow`, `IsWindow` 등. 보고 있지 않은 앱 창은 `ShowWindow(SW_HIDE)` 대신 액자 바로 뒤(topmost 밴드)로 끼워 가린다.
   원래 z-order 이웃을 함께 기록해 두고 복원 시 그 뒤로 되돌린다.
-- 창 찾기는 실행 파일이 같고 제목이 맞는 창을 기준으로 한다(제목 정확 일치 우선 → 제목 핵심 부분 포함).
+- 연결된 외부 창은 같은 세션에서 창 핸들로 추적한다. 다시 연결할 때는 같은 실행 파일의 미점유 창에서 제목 정확 일치, 제목 힌트 순으로 찾는다.
+  같은 실행 파일의 후보가 여러 개라면 제목으로 구분할 수 있을 때만 연결한다.
   앱 아이콘은 `SHGetFileInfo`로 실행 파일에서 추출한다. 액자 안쪽의 표시 영역을 물리 픽셀로 얻고,
   `GetWindowRect`와 `DWMWA_EXTENDED_FRAME_BOUNDS`의 차이(보이지 않는 DWM 테두리, 좌·우·하단 약 7~8px)만큼
   창 사각형을 바깥으로 넓혀 앱 창의 보이는 테두리를 액자에 딱 맞춘다. 내장 웹 탭(WPF)은 보정하지 않는다.
 - 순수 계산은 WPF에 의존하지 않는 정적 클래스로 빼고 단위 테스트로 검증한다.
-  - `SidebarWheelLayout`: 기준점 72%·동일 배율(1.00)·최근 본 순서 정렬·순환 제외 구분선·현재 탭 맨 아래 배치·기준점 여백/스크롤 계산
-  - `WindowFrameBounds`: 보이지 않는 DWM 테두리 inset 계산·타일 사각형 확장(실패·비정상 값은 보정 0)
+  - `SidebarGroupLayout`: 수동 순서를 유지한 전환 그룹 분리와 구분선 위치 계산
+  - `WindowMatcher`: 외부 창 제목 및 점유 상태 비교
+  - `WindowFrameBounds`: 보이지 않는 DWM 테두리 폭 계산과 창 사각형 확장
   - `DestinationCycle`: 다음(가장 오래 안 본 탭)/이전(방금 보던 탭) 전환 대상 선택
   - `ProcessStartDirectory`: 자식 프로세스 작업 디렉터리 결정(설치 폴더 `%LOCALAPPDATA%\TabWindow` 회피 — Velopack 업데이트 잠금 방지)
   - `ReleaseHistoryParser`: GitHub Releases 응답 파싱
@@ -100,13 +98,16 @@ src/InputHack/
   MainWindow.xaml / .xaml.cs        아이콘 줄 + 액자, 등록/실행/상태 표시
   MainWindow.Updates.cs             업데이트 확인·헤더 표시·다운로드 후 적용
   MainWindow.WebAlerts.cs           웹 이벤트 알림(제목·DOM·사이트 알림)
-  MainWindow.SidebarSort.cs         단일 목록 정렬·휠 배치·hover
+  MainWindow.SidebarSort.cs         사이드바 그룹 배치·포인터 표시
   MainWindow.Reorder.cs             목록 끌어 순서 바꾸기
+  MainWindow.DropRegister.cs        사이드바에 파일·주소 놓기 및 주소 붙여넣기
+  MainWindow.TabLifecycle.cs        탭 닫기 및 종료된 외부 창 정리
+  MainWindow.WindowBinding.cs       외부 창 매칭 및 다시 연결
   MainWindow.Shortcuts.cs           전환 단축키 등록·전환
   MainWindow.Activity.cs            실행 중 표시·빨간 점
   MainWindow.Appearance.cs          사이드바 항목 모양
   MainWindow.InputFocus.cs          전환 후 입력칸 포커스 되돌리기
-  MainWindow.Tiles.cs               액자 배치·z-order
+  MainWindow.FrameLayout.cs         액자 배치·z-order
   MainWindow.Icons.cs / Names.cs / Usage.cs
   ShortcutSettingsWindow.xaml / .xaml.cs  단축키 설정
   ReleaseHistoryWindow.xaml / .xaml.cs    버전 기록
@@ -114,7 +115,7 @@ src/InputHack/
   RegisterWindow.xaml / .xaml.cs    열린 창 목록에서 등록
   WindowFinder.cs / NativeMethods.cs      창 열거·찾기·이동·아이콘
   ProcessStartDirectory.cs               자식 프로세스 작업 디렉터리(Velopack 설치 폴더 회피)
-  Destination.cs / DestinationCycle.cs / SidebarWheelLayout.cs / WindowFrameBounds.cs / UpdateIndicator.cs / WebUnreadBadge.cs
+  Destination.cs / DestinationCycle.cs / SidebarGroupLayout.cs / WindowFrameBounds.cs / UpdateIndicator.cs / WebUnreadBadge.cs
 ```
 
 ## 빌드
@@ -137,7 +138,12 @@ dotnet run --project src/InputHack
 어셈블리·파일·정보 버전과 Velopack 패키지·피드(`releases.win.json`) 버전을 모두 같은 값으로 맞추고,
 서로 다르면 빌드를 멈춘다. `artifacts/releases/<버전>/TabWindow-Setup.exe`를 실행하면 Windows x64 사용자 계정에 설치하고,
 바탕화면과 시작 메뉴에 **탭윈도우** 바로가기를 만든다. .NET 런타임이 포함되며 WebView2가 없는 PC에서는 설치 프로그램이 다운로드한다.
-GitHub에 `v0.5.0` 같은 버전 태그를 푸시하면 Windows 설치 파일이 빌드되어 해당 릴리스에 올라간다.
+
+### GitHub 릴리스 게시
+
+배포할 `main` 커밋에서 `InputHack.csproj`의 `<Version>`과 배포 버전을 확인하고 Release 빌드와 테스트를 통과시킨다.
+해당 커밋에 `vX.Y.Z` 태그를 만들어 푸시하면 [릴리스 워크플로](.github/workflows/release.yml)가 Windows x64 설치 파일과
+Velopack 업데이트 자산을 빌드한다. GitHub Releases에 변경 기록과 자산을 게시하고 해당 릴리스를 최신으로 지정한다.
 
 ## 한계
 
@@ -145,6 +151,5 @@ GitHub에 `v0.5.0` 같은 버전 태그를 푸시하면 Windows 설치 파일이
   실행 파일 경로도 읽지 못해 목록에 안 나올 수 있다.
 - **브라우저 창을 앱 목적지로 등록**: 브라우저 창은 크기 강제를 거부할 수 있다. 웹 화면은 주소로 등록해 내장 브라우저로 여는 쪽이 단단하다.
   내장 브라우저 로그인은 기존 브라우저와 별개라 처음에 다시 로그인해야 하고, 확장 프로그램은 붙지 않는다.
-- 같은 실행 파일의 창이 여러 개면 제목 핵심 부분으로 구분한다. 핵심 부분이 같은 창이 여럿이면 그중 첫 창을 쓴다.
 - 최소 크기가 액자보다 큰 앱은 숨겨진다. 액자를 넓힌 뒤 아이콘을 다시 누른다.
 - 웹 이벤트 알림은 탭 제목 배지·사이트 알림·ChatGPT 답변 완료만 감지한다. 화면 캡처 기반 알림은 제공하지 않는다.

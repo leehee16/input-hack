@@ -7,8 +7,8 @@ namespace InputHack;
 public partial class MainWindow
 {
     private readonly Dictionary<IntPtr, (Rect Target, NativeMethods.RECT Actual)> _appFits = new();
-    private bool _syncingTiles;
-    private Destination? _focusedWebTile;
+    private bool _syncingFrameContent;
+    private Destination? _focusedWebDestination;
 
     private void ChangeFrameScale(Destination destination, int percent)
     {
@@ -19,7 +19,7 @@ public partial class MainWindow
     }
 
     /// <summary>액자 안에서 목적지를 표시할 영역(표시 크기 반영, 액자 안 가운데).</summary>
-    private Rect GetTileBounds(Destination? destination = null)
+    private Rect GetFrameContentBounds(Destination? destination)
     {
         double scale = destination is null ? 1 : Math.Clamp(destination.FrameScalePercent, 55, 100) / 100d;
         double width = Math.Max(0, FrameGrid.ActualWidth) * scale;
@@ -28,13 +28,13 @@ public partial class MainWindow
             width, height);
     }
 
-    private Rect GetPhysicalTileBounds(Destination? destination)
+    private Rect GetPhysicalFrameContentBounds(Destination? destination)
     {
-        Rect bounds = GetTileBounds(destination);
+        Rect bounds = GetFrameContentBounds(destination);
         return new Rect(FrameGrid.PointToScreen(bounds.TopLeft), FrameGrid.PointToScreen(bounds.BottomRight));
     }
 
-    private static void PlaceInTile(FrameworkElement element, Rect bounds)
+    private static void PlaceInFrame(FrameworkElement element, Rect bounds)
     {
         Canvas.SetLeft(element, bounds.Left);
         Canvas.SetTop(element, bounds.Top);
@@ -42,17 +42,13 @@ public partial class MainWindow
         element.Height = bounds.Height;
     }
 
-    /// <summary>단일 탭 호스팅: 활성 목적지 표시를 갱신한다.</summary>
-    private void RefreshTiledLayout()
-    {
-        SyncTiledLayout();
-    }
-
     private ManagedApp? GetOrTrackApp(OpenWindow window, Destination destination)
     {
         IntPtr handle = window.Handle;
+        if (!WindowFinder.IsCurrentWindow(window))
+            return null;
         if (_managedApps.TryGetValue(handle, out ManagedApp? app) && IsSameWindow(handle, app))
-            return app;
+            return app.Destination == destination ? app : null;
 
         _appFits.Remove(handle);
         var placement = new NativeMethods.WINDOWPLACEMENT { Length = Marshal.SizeOf<NativeMethods.WINDOWPLACEMENT>() };
@@ -141,7 +137,7 @@ public partial class MainWindow
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
                 continue;
-            FitAppWindow(handle, GetPhysicalTileBounds(app.Destination), restore: false);
+            FitAppWindow(handle, GetPhysicalFrameContentBounds(app.Destination), restore: false);
         }
     }
 
@@ -151,7 +147,7 @@ public partial class MainWindow
     /// </summary>
     private void EnforceParkedApps()
     {
-        if (_closed || _syncingApp || _syncingTiles || WindowState == WindowState.Minimized)
+        if (_closed || _syncingApp || _syncingFrameContent || WindowState == WindowState.Minimized)
             return;
         if (IsModalOpen)
             return;
@@ -175,25 +171,25 @@ public partial class MainWindow
             WindowFinder.KeepActiveAppInFront(active, OwnHandle);
     }
 
-    private void SyncTiledLayout()
+    private void SyncFrameContent()
     {
-        if (_syncingTiles || _closed || PresentationSource.FromVisual(FrameGrid) is null)
+        if (_syncingFrameContent || _closed || PresentationSource.FromVisual(FrameGrid) is null)
             return;
-        _syncingTiles = true;
+        _syncingFrameContent = true;
         try
         {
-            PlaceInTile(FrameMessage, GetTileBounds(_active));
+            PlaceInFrame(FrameMessage, GetFrameContentBounds(_active));
             foreach (var (destination, view) in _webViews)
             {
                 bool visible = _active == destination && GetWebCore(view) is not null;
                 view.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 if (visible)
-                    PlaceInTile(view, GetTileBounds(destination));
+                    PlaceInFrame(view, GetFrameContentBounds(destination));
             }
         }
         finally
         {
-            _syncingTiles = false;
+            _syncingFrameContent = false;
         }
     }
 

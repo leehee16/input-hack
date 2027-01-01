@@ -41,12 +41,6 @@ public partial class MainWindow
         AutomationProperties.SetName(button, destination.DisplayName);
         Selector.SetIsSelected(button, ReferenceEquals(destination, _active));
 
-        // 버튼을 만드는 순간부터 모든 탭 공통 배율(1.00)·불투명도(1.00)를 붙여, 첫 프레임에
-        // 크기가 다르게 번쩍이지 않게 한다. 뒤이어 ApplyWheelLayout이 같은 값을 다시 확인한다.
-        SidebarWheelLayout.WheelLook initialLook = SidebarWheelLayout.LookForDistance(0);
-        button.LayoutTransform = new ScaleTransform(initialLook.Scale, initialLook.Scale);
-        button.Opacity = initialLook.Opacity;
-
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -137,14 +131,12 @@ public partial class MainWindow
 
     private void UpdateDestinationSelection()
     {
-        foreach (Button button in IconStack.Children.OfType<Button>())
+        foreach (Button button in _sidebarRows.Values)
         {
             bool selected = ReferenceEquals(button.Tag, _active);
             Selector.SetIsSelected(button, selected);
             UpdateDestinationItemStatus(button);
         }
-
-        UpdateSidebarOrderAndNumbers(centerActive: true);
     }
 
     private static void SetDestinationStatus(Button button, bool running, bool attention)

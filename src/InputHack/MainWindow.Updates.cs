@@ -16,6 +16,8 @@ public partial class MainWindow
     private UpdateManager? _updateManager;
     private UpdateInfo? _availableUpdate;
     private bool _checkingForUpdates;
+    private bool _showUpdateCheckStatus;
+    private bool _updateCheckSuperseded;
     private bool _applyingUpdate;
 
     private async Task InitializeUpdatesAsync()
@@ -45,16 +47,31 @@ public partial class MainWindow
 
     private async Task CheckForUpdatesAsync(bool showStatus)
     {
-        if (_closed || _checkingForUpdates || _updateManager is null || !_updateManager.IsInstalled)
+        if (_closed || _applyingUpdate || _updateManager is null || !_updateManager.IsInstalled)
             return;
 
+        if (_checkingForUpdates)
+        {
+            if (showStatus && !_updateCheckSuperseded)
+            {
+                _showUpdateCheckStatus = true;
+                if (_availableUpdate is null)
+                    ShowUpdateNotice(UpdateIndicator.CheckingText, "업데이트를 확인하고 있습니다.");
+            }
+            return;
+        }
+
         _checkingForUpdates = true;
-        if (showStatus)
+        _showUpdateCheckStatus = showStatus;
+        _updateCheckSuperseded = false;
+        if (showStatus && _availableUpdate is null)
             ShowUpdateNotice(UpdateIndicator.CheckingText, "업데이트를 확인하고 있습니다.");
 
         try
         {
             UpdateInfo? update = await _updateManager.CheckForUpdatesAsync();
+            if (_closed || _updateCheckSuperseded)
+                return;
             // 방어: 설치된 버전보다 새롭지 않으면 업데이트가 아니다(이미 받은 버전을 다시 권하지 않는다).
             if (update is not null && _updateManager.CurrentVersion is { } current &&
                 update.TargetFullRelease.Version <= current)
@@ -63,7 +80,7 @@ public partial class MainWindow
             if (update is null)
             {
                 _availableUpdate = null;
-                if (showStatus)
+                if (_showUpdateCheckStatus)
                     ShowUpdateNotice(UpdateIndicator.UpToDate(CurrentVersionText),
                         "최신 버전을 사용 중입니다. 클릭하면 버전 기록을 엽니다.", transient: true);
                 else
@@ -78,7 +95,7 @@ public partial class MainWindow
         }
         catch
         {
-            if (showStatus)
+            if (!_closed && !_updateCheckSuperseded && _showUpdateCheckStatus)
                 ShowUpdateNotice(UpdateIndicator.FailedText,
                     "업데이트를 확인하지 못했습니다. 나중에 다시 시도해 주세요.", transient: true);
         }
@@ -168,8 +185,12 @@ public partial class MainWindow
             return;
 
         _applyingUpdate = true;
+        _updateCheckSuperseded = true;
+        UpdateButton.IsEnabled = false;
         string current = CurrentVersionText;
         string target = UpdateIndicator.FormatVersion(update.TargetFullRelease.Version.ToString());
+        bool downloading = true;
+        bool preparingRestart = false;
         _updateNoticeTimer?.Stop();
         ShowUpdateNotice(UpdateIndicator.Progress(current, target, 0), "업데이트를 다운로드하고 있습니다.");
         try
@@ -177,35 +198,41 @@ public partial class MainWindow
             await _updateManager.DownloadUpdatesAsync(update, percent =>
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (!_closed)
+                    if (downloading && !_closed)
                         UpdateButton.Content = UpdateIndicator.Progress(current, target, percent);
                 }), _updateLifetime.Token);
 
+            downloading = false;
             if (_closed)
                 return;
             UpdateButton.Content = UpdateIndicator.Progress(current, target, 100);
+            preparingRestart = true;
             await PrepareForUpdateRestartAsync();
             _availableUpdate = null;
             // Update.exe 가 지금 앱이 끝나기를 기다렸다가 새 버전을 설치하고 다시 실행한다(이 호출이 프로세스를 끝낸다).
             _updateManager.ApplyUpdatesAndRestart(update.TargetFullRelease);
         }
-        catch (OperationCanceledException)
-        {
-            _applyingUpdate = false;
-        }
         catch (Exception)
         {
-            _applyingUpdate = false;
             _availableUpdate = update;
             if (_closed)
                 return;
             ShowUpdateNotice(UpdateIndicator.ApplyFailedText, "업데이트를 적용하지 못했습니다. 눌러서 다시 시도해 주세요.");
-            RestoreShortcutRegistrations(_state.NextShortcut, _state.PreviousShortcut);
-            _pollTimer.Start();
-            _updateTimer.Start();
-            // 적용 전에 정리한 내장 브라우저 탭을 다시 띄운다.
-            if (_active is not null)
-                _ = ActivateAsync(_active);
+            if (preparingRestart)
+            {
+                RestoreShortcutRegistrations(_state.NextShortcut, _state.PreviousShortcut);
+                _pollTimer.Start();
+                _updateTimer.Start();
+                if (_active is not null)
+                    _ = ActivateAsync(_active);
+            }
+        }
+        finally
+        {
+            downloading = false;
+            _applyingUpdate = false;
+            if (!_closed)
+                UpdateButton.IsEnabled = true;
         }
     }
 

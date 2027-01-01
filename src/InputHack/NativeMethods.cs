@@ -78,6 +78,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
     /// <summary>z-order 사슬에서 이웃 창 핸들(GW_HWNDPREV: 바로 위, GW_HWNDNEXT: 바로 아래).</summary>
     [DllImport("user32.dll")]
     internal static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
@@ -140,6 +143,7 @@ internal static class NativeMethods
     internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     internal const int DWMWA_CLOAK = 13;
     internal const int WM_ENABLE = 0x000A;
+    internal const int WM_CLOSE = 0x0010;
     internal const int WM_MOUSEACTIVATE = 0x0021;
     internal const int WM_WINDOWPOSCHANGING = 0x0046;
     internal const int WM_WINDOWPOSCHANGED = 0x0047;

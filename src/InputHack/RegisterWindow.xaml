@@ -69,7 +69,7 @@
     </Window.Resources>
 
     <DockPanel Margin="18">
-        <Border DockPanel.Dock="Top" Margin="0,0,0,16" Padding="12"
+        <Border x:Name="WebRegistration" DockPanel.Dock="Top" Margin="0,0,0,16" Padding="12"
                 Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
                 BorderThickness="1" CornerRadius="8">
             <StackPanel>
@@ -86,19 +86,39 @@
             </StackPanel>
         </Border>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
-            <TextBlock DockPanel.Dock="Right" Text="두 번 눌러 등록" Foreground="#B5B5B5"
+            <TextBlock x:Name="WindowListHint" DockPanel.Dock="Right" Text="창을 눌러 등록"
+                       Foreground="#B5B5B5"
                        FontSize="12" VerticalAlignment="Center"/>
-            <TextBlock Text="열린 창" FontWeight="SemiBold" FontSize="14"/>
+            <TextBlock Text="열린 창에서 추가" x:Name="WindowListTitle" FontWeight="SemiBold" FontSize="14"/>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                     HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button Content="실행 파일로 등록…" Click="BrowseExe_Click" Margin="0,0,8,0"/>
+            <Button x:Name="BrowseExeButton" Content="실행 파일로 등록…" Click="BrowseExe_Click" Margin="0,0,8,0"/>
             <Button Content="새로고침" Click="Refresh_Click" Margin="0,0,8,0"/>
             <Button Content="취소" IsCancel="True"/>
         </StackPanel>
-        <ListBox x:Name="WindowList" MouseDoubleClick="WindowList_MouseDoubleClick"
-                 AutomationProperties.Name="열린 창 목록"
-                 Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
-                 Padding="3"/>
+        <Grid>
+            <ListBox x:Name="WindowList" PreviewMouseLeftButtonUp="WindowList_MouseUp" KeyDown="WindowList_KeyDown"
+                     AutomationProperties.Name="열린 창 목록"
+                     Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource EdgeBrush}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="3">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <Image DockPanel.Dock="Left" Source="{Binding Icon}" Margin="0,0,10,0"
+                                   Width="24" Height="24" VerticalAlignment="Center"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding ProcessName}" TextTrimming="CharacterEllipsis"
+                                           Foreground="#B5B5B5" FontSize="12"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyWindowList" Text="선택할 수 있는 열린 창이 없습니다."
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="#B5B5B5" IsHitTestVisible="False"/>
+        </Grid>
     </DockPanel>
 </Window>
