@@ -22,5 +22,6 @@
     <Compile Include="../../src/InputHack/WebUnreadBadge.cs" Link="WebUnreadBadge.cs" />
     <Compile Include="../../src/InputHack/ReleaseHistoryParser.cs" Link="ReleaseHistoryParser.cs" />
     <Compile Include="../../src/InputHack/UpdateIndicator.cs" Link="UpdateIndicator.cs" />
+    <Compile Include="../../src/InputHack/AwayDurationColor.cs" Link="AwayDurationColor.cs" />
   </ItemGroup>
 </Project>

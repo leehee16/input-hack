@@ -6,8 +6,6 @@ namespace InputHack;
 
 public partial class MainWindow
 {
-    private static readonly TimeSpan AwayAttentionThreshold = TimeSpan.FromMinutes(30);
-
     private sealed class DestinationActivity
     {
         public long LastViewed { get; set; } = Stopwatch.GetTimestamp();
@@ -79,7 +77,13 @@ public partial class MainWindow
             TimeSpan away = Stopwatch.GetElapsedTime(leftAt, now);
             statusDetail = FormatSidebarDuration(away, includeSeconds: true);
             status.Text = FormatSidebarDuration(away);
-            statusBrush = away >= AwayAttentionThreshold ? "AttentionStatusBrush" : "AwayStatusBrush";
+            statusBrush = AwayDurationColorClassifier.Classify(away) switch
+            {
+                AwayDurationColor.Yellow => "AwayYellowStatusBrush",
+                AwayDurationColor.Orange => "AwayOrangeStatusBrush",
+                AwayDurationColor.Red => "AttentionStatusBrush",
+                _ => "AwayStatusBrush"
+            };
             statusIcon.Data = AwayDurationIcon;
         }
         else
