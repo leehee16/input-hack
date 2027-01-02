@@ -19,7 +19,8 @@ public partial class MainWindow
     {
         PruneAppBindings();
         Destination[] unbound = _state.Destinations
-            .Where(destination => !destination.IsWeb && !_appBindings.ContainsKey(destination)).ToArray();
+            .Where(destination => !destination.IsWeb && !destination.IsEmpty &&
+                !_appBindings.ContainsKey(destination)).ToArray();
         if (unbound.Length == 0)
             return;
 
@@ -94,6 +95,8 @@ public partial class MainWindow
             destination.Arguments = "";
             destination.WorkingDirectory = null;
         }
+        EndDestinationUsage(destination);
+        destination.TabName ??= destination.Name;
         destination.Name = window.Title;
         destination.WindowTitle = window.Title;
         destination.TitleKey = window.Title;

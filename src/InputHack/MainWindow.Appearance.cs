@@ -179,7 +179,7 @@ public partial class MainWindow
         detail.Children.Add(totalLine);
         detail.Children.Add(new TextBlock
         {
-            Text = destination.IsWeb ? destination.Url : destination.ExePath,
+            Text = destination.IsEmpty ? "연결된 내용 없음" : destination.IsWeb ? destination.Url : destination.ExePath,
             Foreground = (Brush)FindResource("MutedTextBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0),

@@ -33,4 +33,75 @@ public sealed class DestinationStateTests
         Assert.False(loaded!.Destinations[0].InCycle);
         Assert.True(loaded.Destinations[1].InCycle);
     }
+
+    [Fact]
+    public void DetachAndAttach_PreservesTabSettingsAndUsage()
+    {
+        var tab = new Destination
+        {
+            Name = "기존 탭 이름",
+            Kind = "web",
+            Url = "https://example.com/",
+            ViewedTimeTicks = 100,
+            InCycle = false,
+            FramePlacement = new FramePlacement(0.1, 0.2, 0.5, 0.6),
+        };
+        Guid tabId = tab.Id;
+        string? previousContent = tab.GetContentId();
+
+        tab.DetachContent();
+        tab = JsonSerializer.Deserialize<Destination>(JsonSerializer.Serialize(tab))!;
+        Assert.True(tab.IsEmpty);
+        Assert.Null(tab.GetContentId());
+        Assert.Empty(tab.Url);
+
+        tab.AttachContent(new Destination { Name = "새 앱", ExePath = @"C:\Apps\app.exe" });
+        Assert.Equal(tabId, tab.Id);
+        Assert.Equal("기존 탭 이름", tab.DisplayName);
+        Assert.Equal("새 앱", tab.Name);
+        Assert.Equal(100, tab.ViewedTimeTicks);
+        Assert.False(tab.InCycle);
+        Assert.False(tab.IsEmpty);
+        Assert.Equal(new FramePlacement(0.1, 0.2, 0.5, 0.6), tab.GetFramePlacement());
+        Assert.NotEqual(previousContent, tab.GetContentId());
+    }
+
+    [Fact]
+    public void ContentId_IdentifiesContentAcrossTabsAndDistinguishesRegisteredAppWindows()
+    {
+        var first = new Destination { ExePath = @"C:\Apps\app.exe", TitleKey = "Window 1" };
+        var second = new Destination { ExePath = @"c:\apps\APP.exe", TitleKey = "window 1" };
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(first.GetContentId(), second.GetContentId());
+
+        second.TitleKey = "Window 2";
+        Assert.NotEqual(first.GetContentId(), second.GetContentId());
+    }
+
+    [Fact]
+    public void ContentId_UsesNormalizedWebAddress()
+    {
+        var first = new Destination { Kind = "web", Url = "HTTPS://EXAMPLE.COM:443/work" };
+        var second = new Destination { Kind = "web", Url = "https://example.com/work" };
+        Assert.Equal(first.GetContentId(), second.GetContentId());
+
+        second.Url = "https://example.com/inbox";
+        Assert.NotEqual(first.GetContentId(), second.GetContentId());
+    }
+
+    [Fact]
+    public void MissingPlacementAndSessionIds_LoadLegacyData()
+    {
+        const string json = """
+        {"Destinations":[{"FrameScalePercent":70}],"UsageLog":[{"DestinationName":"기존 탭"}]}
+        """;
+        var state = JsonSerializer.Deserialize<SavedState>(json)!;
+        var placement = Assert.Single(state.Destinations).GetFramePlacement();
+        Assert.Equal(0.15, placement.Left, 8);
+        Assert.Equal(0.7, placement.Width, 8);
+        var session = Assert.Single(state.UsageLog);
+        Assert.Equal("기존 탭", session.DestinationName);
+        Assert.Null(session.DestinationId);
+        Assert.Null(session.ContentId);
+    }
 }

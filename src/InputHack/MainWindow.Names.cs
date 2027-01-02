@@ -72,8 +72,9 @@ public partial class MainWindow
     private void SetDestinationName(Destination destination, string? customName)
     {
         string? name = customName?.Trim();
-        destination.CustomName = string.IsNullOrEmpty(name) || name == destination.Name ? null : name;
-        if (_active == destination && !destination.IsWeb)
+        destination.CustomName = string.IsNullOrEmpty(name) || name == (destination.TabName ?? destination.Name)
+            ? null : name;
+        if (_active == destination && !destination.IsWeb && !destination.IsEmpty)
             FramePlaceholder.Text = destination.DisplayName;
         SaveState();
         RebuildIcons();

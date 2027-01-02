@@ -4,13 +4,14 @@ namespace InputHack;
 
 public partial class MainWindow
 {
-    private bool CanCloseDestination(Destination destination) => destination.IsWeb
-        ? _webViews.ContainsKey(destination)
-        : FindAppWindow(destination) is { } window && window.ProcessId != Environment.ProcessId;
+    private bool CanCloseDestination(Destination destination) => !destination.IsEmpty &&
+        (destination.IsWeb
+            ? _webViews.ContainsKey(destination)
+            : FindAppWindow(destination) is { } window && window.ProcessId != Environment.ProcessId);
 
     private void CloseDestination(Destination destination)
     {
-        if (_closed || !_state.Destinations.Contains(destination))
+        if (_closed || destination.IsEmpty || !_state.Destinations.Contains(destination))
             return;
 
         if (!destination.IsWeb)
@@ -37,6 +38,7 @@ public partial class MainWindow
 
         if (destination.IsWeb && _webViews.TryGetValue(destination, out var view))
         {
+            EndDestinationUsage(destination);
             DisposeWebView(destination, view);
             if (_active == destination)
             {

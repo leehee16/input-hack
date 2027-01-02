@@ -46,6 +46,8 @@ public partial class MainWindow
             }
         }
 
+        if (destination.IsEmpty)
+            return null;
         if (!destination.IsWeb)
             return WindowFinder.GetExeIcon(destination.ExePath);
 
@@ -245,6 +247,16 @@ public partial class MainWindow
             FontWeight = FontWeights.SemiBold,
         });
         menu.Items.Add(new Separator());
+        var content = new MenuItem { Header = destination.IsEmpty ? "내용 연결…" : "내용 등록 해제" };
+        content.Click += async (_, _) =>
+        {
+            if (destination.IsEmpty)
+                await AttachDestinationContentAsync(destination);
+            else
+                DetachDestinationContent(destination);
+        };
+        menu.Items.Add(content);
+        menu.Items.Add(new Separator());
         var rename = new MenuItem { Header = "탭 이름 바꾸기…" };
         rename.Click += (_, _) => RenameDestination(destination);
         menu.Items.Add(rename);
@@ -265,6 +277,9 @@ public partial class MainWindow
         }
 
         menu.Items.Add(new Separator());
+        var placement = new MenuItem { Header = "액자 안 위치·크기 편집…" };
+        placement.Click += (_, _) => EditFramePlacement(destination);
+        menu.Items.Add(placement);
         var size = new MenuItem { Header = "액자 안 표시 크기" };
         foreach (int percent in new[] { 100, 85, 70, 55 })
         {
@@ -272,7 +287,8 @@ public partial class MainWindow
             {
                 Header = $"{percent}%",
                 IsCheckable = true,
-                IsChecked = destination.FrameScalePercent == percent,
+                IsChecked = destination.FramePlacement is not { IsValid: true } &&
+                    destination.FrameScalePercent == percent,
             };
             option.Click += (_, _) => ChangeFrameScale(destination, percent);
             size.Items.Add(option);
@@ -282,7 +298,7 @@ public partial class MainWindow
         cycle.Click += (_, _) => ToggleDestinationInCycle(destination);
         menu.Items.Add(cycle);
         AddWebEventAlertsMenuItem(menu, destination);
-        if (!destination.IsWeb)
+        if (!destination.IsWeb && !destination.IsEmpty)
         {
             var reconnect = new MenuItem { Header = "창 다시 연결…" };
             reconnect.Click += async (_, _) => await ReconnectAppWindowAsync(destination);
@@ -294,10 +310,9 @@ public partial class MainWindow
         close.Click += (_, _) => CloseDestination(destination);
         menu.Items.Add(new Separator());
         menu.Items.Add(close);
-        menu.Items.Add(new Separator());
-        var remove = new MenuItem { Header = "등록 해제" };
-        remove.Click += (_, _) => RemoveDestination(destination);
-        menu.Items.Add(remove);
+        var delete = new MenuItem { Header = "탭 삭제…" };
+        delete.Click += (_, _) => RemoveDestination(destination);
+        menu.Items.Add(delete);
         return menu;
     }
 

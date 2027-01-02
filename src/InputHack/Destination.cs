@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace InputHack;
@@ -5,11 +7,13 @@ namespace InputHack;
 /// <summary>등록된 목적지 하나. 아이콘 줄의 항목이다.</summary>
 public sealed class Destination
 {
+    private const string EmptyKind = "empty";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    public string? TabName { get; set; }
     public string? CustomName { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? Name : CustomName;
+    public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? TabName ?? Name : CustomName;
     /// <summary>목적지 종류: "app", "web".</summary>
     public string Kind { get; set; } = "app";
     /// <summary>웹 목적지 주소. Kind가 "web"일 때 쓴다.</summary>
@@ -30,6 +34,7 @@ public sealed class Destination
     public long ViewedTimeTicks { get; set; }
     /// <summary>액자 너비와 높이에 대한 목적지 표시 크기의 백분율.</summary>
     public int FrameScalePercent { get; set; } = 100;
+    public FramePlacement? FramePlacement { get; set; }
     /// <summary>웹 탭의 이벤트 기반 알림(제목 읽지 않은 개수·DOM 이벤트·사이트 알림) 사용 여부.</summary>
     public bool WebEventAlerts { get; set; }
     /// <summary>
@@ -38,8 +43,58 @@ public sealed class Destination
     public bool InCycle { get; set; } = true;
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
+    [JsonIgnore]
+    public bool IsEmpty => string.Equals(Kind, EmptyKind, StringComparison.Ordinal);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesWebEventAlerts => IsWeb && WebEventAlerts;
+
+    public void AttachContent(Destination content)
+    {
+        TabName ??= Name;
+        Name = content.Name;
+        Kind = content.Kind;
+        Url = content.Url;
+        WindowTitle = content.WindowTitle;
+        TitleKey = content.TitleKey;
+        ExePath = content.ExePath;
+        Arguments = content.Arguments;
+        WorkingDirectory = content.WorkingDirectory;
+        WebEventAlerts = content.WebEventAlerts;
+    }
+
+    public void DetachContent()
+    {
+        AttachContent(new Destination { Kind = EmptyKind });
+    }
+
+    public string? GetContentId()
+    {
+        if (IsEmpty)
+            return null;
+
+        // 식별 기준이 되는 주소와 실행 인자를 사용 기록에 그대로 복사하지 않는다.
+        string identity = IsWeb
+            ? $"web\0{(Uri.TryCreate(Url, UriKind.Absolute, out Uri? address) ? address.AbsoluteUri : Url)}"
+            : $"app\0{ExePath.ToUpperInvariant()}\0{TitleKey.ToUpperInvariant()}\0{Arguments}\0{WorkingDirectory?.ToUpperInvariant()}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    public FramePlacement GetFramePlacement()
+    {
+        double scale = Math.Clamp(FrameScalePercent, 55, 100) / 100d;
+        double inset = (1 - scale) / 2;
+        return FramePlacement is { IsValid: true } placement
+            ? placement
+            : new FramePlacement(inset, inset, scale, scale);
+    }
+}
+
+/// <summary>오른쪽 액자 영역에 대한 위치와 크기의 비율.</summary>
+public sealed record FramePlacement(double Left, double Top, double Width, double Height)
+{
+    [JsonIgnore]
+    public bool IsValid => Left >= 0 && Top >= 0 && Width > 0 && Height > 0 &&
+        Left + Width <= 1 + 1e-9 && Top + Height <= 1 + 1e-9;
 }
 
 /// <summary>
@@ -189,6 +244,7 @@ public sealed class SavedState
     public double Top { get; set; } = 80;
     public double Width { get; set; } = 1100;
     public double Height { get; set; } = 760;
+    public double SidebarFraction { get; set; } = 380d / 1092;
     /// <summary>맨 위에 고정 여부. 기본은 켜짐.</summary>
     public bool Topmost { get; set; } = true;
     /// <summary>다음 목적지 전환 단축키. 기본 Ctrl + .</summary>
@@ -213,7 +269,10 @@ public sealed class SavedState
 
 public sealed class UsageSession
 {
+    public Guid? DestinationId { get; set; }
     public string DestinationName { get; set; } = "";
+    public string? ContentId { get; set; }
+    public string? ContentName { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset EndedAt { get; set; }
     public long ViewedTimeTicks { get; set; }

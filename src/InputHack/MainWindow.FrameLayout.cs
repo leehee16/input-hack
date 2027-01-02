@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace InputHack;
 
@@ -13,19 +15,52 @@ public partial class MainWindow
     private void ChangeFrameScale(Destination destination, int percent)
     {
         destination.FrameScalePercent = percent;
+        destination.FramePlacement = null;
+        ApplyFramePlacement();
+    }
+
+    private void EditFramePlacement(Destination destination)
+    {
+        var dialog = new FramePlacementWindow(destination, FrameGrid.ActualWidth, FrameGrid.ActualHeight)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        destination.FramePlacement = dialog.Placement;
+        ApplyFramePlacement();
+    }
+
+    private void ApplyFramePlacement()
+    {
+        SyncFrameWindowPositions();
         RebuildIcons();
-        SyncActiveAppWindow();
         SaveState();
     }
 
-    /// <summary>액자 안에서 목적지를 표시할 영역(표시 크기 반영, 액자 안 가운데).</summary>
+    private void SidebarSplitter_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (!e.Canceled)
+            SaveState();
+    }
+
+    private void SidebarSplitter_KeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right)
+            SaveState();
+    }
+
     private Rect GetFrameContentBounds(Destination? destination)
     {
-        double scale = destination is null ? 1 : Math.Clamp(destination.FrameScalePercent, 55, 100) / 100d;
-        double width = Math.Max(0, FrameGrid.ActualWidth) * scale;
-        double height = Math.Max(0, FrameGrid.ActualHeight) * scale;
-        return new Rect((FrameGrid.ActualWidth - width) / 2, (FrameGrid.ActualHeight - height) / 2,
-            width, height);
+        double width = FrameGrid.ActualWidth;
+        double height = FrameGrid.ActualHeight;
+        if (destination is null)
+            return new Rect(0, 0, width, height);
+
+        FramePlacement placement = destination.GetFramePlacement();
+        return new Rect(placement.Left * width, placement.Top * height,
+            placement.Width * width, placement.Height * height);
     }
 
     private Rect GetPhysicalFrameContentBounds(Destination? destination)
@@ -178,7 +213,7 @@ public partial class MainWindow
         _syncingFrameContent = true;
         try
         {
-            PlaceInFrame(FrameMessage, GetFrameContentBounds(_active));
+            PlaceInFrame(FrameMessage, GetFrameContentBounds(_active is { IsEmpty: true } ? null : _active));
             foreach (var (destination, view) in _webViews)
             {
                 bool visible = _active == destination && GetWebCore(view) is not null;

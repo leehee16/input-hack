@@ -69,7 +69,8 @@ public partial class MainWindow
             bool exists = _state.Destinations.Any(saved => destination.IsWeb
                 ? saved.IsWeb && string.Equals(WebDestinationRegistration.FromUrl(saved.Url)?.Url, destination.Url,
                     StringComparison.Ordinal)
-                : !saved.IsWeb && string.Equals(saved.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase));
+                : !saved.IsWeb && !saved.IsEmpty &&
+                    string.Equals(saved.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase));
             if (exists)
                 duplicates++;
             else

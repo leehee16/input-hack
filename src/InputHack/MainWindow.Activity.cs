@@ -44,7 +44,9 @@ public partial class MainWindow
             _activity.Remove(destination);
             statusDetailLabel.Visibility = Visibility.Collapsed;
             status.Visibility = Visibility.Hidden;
-            total.Visibility = Visibility.Hidden;
+            total.Text = FormatSidebarDuration(accumulated);
+            total.Visibility = destination.IsEmpty && accumulated > TimeSpan.Zero
+                ? Visibility.Visible : Visibility.Hidden;
             return false;
         }
 

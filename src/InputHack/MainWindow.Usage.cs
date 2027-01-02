@@ -24,6 +24,14 @@ public partial class MainWindow
         _viewingSession = null;
     }
 
+    private void EndDestinationUsage(Destination destination)
+    {
+        if (_viewedDestination != destination)
+            return;
+        AccumulateViewedTime(Stopwatch.GetTimestamp());
+        SetViewedDestination(null);
+    }
+
     private void AccumulateViewedTime(long now)
     {
         TimeSpan elapsed = Stopwatch.GetElapsedTime(_usageSampleAt, now);
@@ -44,7 +52,10 @@ public partial class MainWindow
         {
             _viewingSession = new UsageSession
             {
+                DestinationId = destination.Id,
                 DestinationName = destination.DisplayName,
+                ContentId = destination.GetContentId(),
+                ContentName = destination.Name,
                 StartedAt = ended - elapsed,
             };
             _state.UsageLog.Add(_viewingSession);
@@ -99,9 +110,9 @@ public partial class MainWindow
         {
             Owner = this,
             Title = "사용 기록",
-            Width = 700,
+            Width = 830,
             Height = 440,
-            MinWidth = 490,
+            MinWidth = 560,
             MinHeight = 250,
             Background = panel,
             Foreground = Foreground,
@@ -124,7 +135,7 @@ public partial class MainWindow
             headers.Setters.Add(new Setter(ForegroundProperty, Foreground));
             headers.Setters.Add(new Setter(PaddingProperty, new Thickness(8, 6, 8, 6)));
 
-            var table = new DataGrid
+            DataGrid CreateTable() => new()
             {
                 AutoGenerateColumns = false,
                 IsReadOnly = true,
@@ -139,20 +150,30 @@ public partial class MainWindow
                 HeadersVisibility = DataGridHeadersVisibility.Column,
                 ColumnHeaderStyle = headers,
                 Margin = new Thickness(12),
-                ItemsSource = _state.UsageLog.AsEnumerable().Reverse().Select(session => new
-                {
-                    session.DestinationName,
-                    Started = session.StartedAt.LocalDateTime,
-                    Ended = session.EndedAt.LocalDateTime,
-                    Duration = FormatUsageDuration(TimeSpan.FromTicks(session.ViewedTimeTicks)),
-                }).ToList(),
             };
+            UsageSession[] sessions = _state.UsageLog.AsEnumerable().Reverse().ToArray();
+            var table = CreateTable();
+            table.ItemsSource = sessions.Select(session => new
+            {
+                session.DestinationName,
+                ContentName = session.ContentName ?? "—",
+                Started = session.StartedAt.LocalDateTime,
+                Ended = session.EndedAt.LocalDateTime,
+                Duration = FormatUsageDuration(TimeSpan.FromTicks(session.ViewedTimeTicks)),
+            }).ToArray();
             table.Columns.Add(new DataGridTextColumn
             {
-                Header = "목적지",
+                Header = "탭",
                 Width = new DataGridLength(1, DataGridLengthUnitType.Star),
                 MinWidth = 115,
                 Binding = new Binding(nameof(UsageSession.DestinationName)),
+            });
+            table.Columns.Add(new DataGridTextColumn
+            {
+                Header = "내용",
+                Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+                MinWidth = 115,
+                Binding = new Binding(nameof(UsageSession.ContentName)),
             });
             table.Columns.Add(new DataGridTextColumn
             {
@@ -172,7 +193,42 @@ public partial class MainWindow
                 Width = 84,
                 Binding = new Binding("Duration"),
             });
-            dialog.Content = table;
+            DataGrid CreateTotals(string heading, Func<UsageSession, string?> key, Func<UsageSession, string?> name)
+            {
+                var totals = CreateTable();
+                totals.ItemsSource = sessions.Where(session => key(session) is not null).GroupBy(key)
+                    .Select(group => new { Name = name(group.First()), Ticks = group.Sum(row => row.ViewedTimeTicks) })
+                    .OrderByDescending(row => row.Ticks)
+                    .Select(row => new { row.Name, Duration = FormatUsageDuration(TimeSpan.FromTicks(row.Ticks)) })
+                    .ToArray();
+                totals.Columns.Add(new DataGridTextColumn
+                {
+                    Header = heading,
+                    Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+                    Binding = new Binding("Name"),
+                });
+                totals.Columns.Add(new DataGridTextColumn
+                {
+                    Header = "누적 시간",
+                    Width = 125,
+                    Binding = new Binding("Duration"),
+                });
+                return totals;
+            }
+
+            var tabs = new TabControl { Background = panel, BorderBrush = edge };
+            tabs.Items.Add(new TabItem { Header = "세션", Content = table });
+            tabs.Items.Add(new TabItem
+            {
+                Header = "탭별 누적",
+                Content = CreateTotals("탭", row => row.DestinationId?.ToString(), row => row.DestinationName),
+            });
+            tabs.Items.Add(new TabItem
+            {
+                Header = "내용별 누적",
+                Content = CreateTotals("내용", row => row.ContentId, row => row.ContentName),
+            });
+            dialog.Content = tabs;
         }
 
         dialog.ShowDialog();

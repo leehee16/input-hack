@@ -184,11 +184,12 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="380"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="SidebarColumn" Width="380*" MinWidth="220"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition x:Name="ContentColumn" Width="712*" MinWidth="200"/>
         </Grid.ColumnDefinitions>
 
-        <Border Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}"
+        <Border Grid.ColumnSpan="3" Background="{StaticResource PanelBrush}"
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,0,1">
             <DockPanel Margin="0,0,6,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -250,7 +251,15 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="1" Grid.Column="1" Margin="8,8,8,16"
+        <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" ShowsPreview="True"
+                      Background="{StaticResource EdgeBrush}" Cursor="SizeWE"
+                      DragCompleted="SidebarSplitter_DragCompleted"
+                      KeyUp="SidebarSplitter_KeyUp"
+                      AutomationProperties.Name="사이드바 너비 조절"
+                      ToolTip="드래그하여 사이드바 너비 조절"/>
+
+        <Border Grid.Row="1" Grid.Column="2" Margin="8,8,8,16"
                 Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
             <Grid x:Name="FrameGrid" ClipToBounds="True">
                 <Canvas x:Name="FrameSurface">

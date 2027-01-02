@@ -58,6 +58,10 @@ public partial class MainWindow : Window
         Top = _state.Top;
         Width = _state.Width;
         Height = _state.Height;
+        double sidebarFraction = _state.SidebarFraction is > 0 and < 1
+            ? _state.SidebarFraction : new SavedState().SidebarFraction;
+        SidebarColumn.Width = new GridLength(sidebarFraction, GridUnitType.Star);
+        ContentColumn.Width = new GridLength(1 - sidebarFraction, GridUnitType.Star);
         Topmost = _state.Topmost;
         UpdateTopmostButton();
         RebuildIcons();
@@ -178,7 +182,7 @@ public partial class MainWindow : Window
 
     private async Task ActivateAsync(Destination destination, bool allowLaunch = true)
     {
-        if (_requestedDestination == destination ||
+        if (!_state.Destinations.Contains(destination) || _requestedDestination == destination ||
             (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination)))
             return;
 
@@ -190,12 +194,21 @@ public partial class MainWindow : Window
                 await RememberAppInputAsync(version);
             if (!IsCurrentActivation(destination, version))
                 return;
-            if (destination.IsWeb)
+            if (destination.IsEmpty)
+            {
+                if (TrySwitchAwayFromApp())
+                {
+                    _active = destination;
+                    UpdateDestinationSelection();
+                    ShowEmptyDestination();
+                }
+            }
+            else if (destination.IsWeb)
                 await ActivateWebAsync(destination, version);
             else
                 await ActivateAppAsync(destination, version, allowLaunch);
 
-            if (IsCurrentActivation(destination, version) && _active == destination)
+            if (IsCurrentActivation(destination, version) && _active == destination && !destination.IsEmpty)
                 await FocusDestinationInputAsync(destination, version);
             if (IsCurrentActivation(destination, version))
                 RefreshRunningStates();
@@ -742,29 +755,84 @@ public partial class MainWindow : Window
 
     private void RemoveDestination(Destination destination)
     {
+        if (_closed || !_state.Destinations.Contains(destination))
+            return;
+
         MessageBoxResult answer = MessageBox.Show(this,
-            $"'{destination.DisplayName}' 등록을 해제할까요?",
+            $"'{destination.DisplayName}' 탭을 삭제할까요?\n기존 사용 기록은 보존됩니다.",
             Title, MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK)
             return;
+        ReleaseDestinationContent(destination);
+        _state.Destinations.Remove(destination);
+        if (_active == destination)
+        {
+            _active = null;
+            ShowPlaceholder("왼쪽 아이콘을 눌러 목적지를 여세요");
+        }
+        SaveState();
+        RebuildIcons();
+    }
+
+    private void DetachDestinationContent(Destination destination)
+    {
+        if (!_state.Destinations.Contains(destination) || destination.IsEmpty)
+            return;
+
+        ReleaseDestinationContent(destination);
+        destination.DetachContent();
+        if (_active == destination)
+            ShowEmptyDestination();
+        SaveState();
+        RebuildIcons();
+    }
+
+    private async Task AttachDestinationContentAsync(Destination destination)
+    {
+        if (!_state.Destinations.Contains(destination) || !destination.IsEmpty)
+            return;
+
+        var dialog = new RegisterWindow(() => ListBindableWindows()) { Owner = this, Title = "탭에 내용 연결" };
+        if (dialog.ShowDialog() != true || dialog.Result is not { } content)
+            return;
+
+        if (dialog.SelectedWindow is { } window)
+        {
+            if (!CanBindWindow(destination, window))
+                return;
+            _appBindings.Add(destination, window);
+        }
+        destination.AttachContent(content);
+        SaveState();
+        RebuildIcons();
+        await ActivateAsync(destination);
+    }
+
+    private void ShowEmptyDestination() =>
+        ShowPlaceholder("빈 탭입니다. 왼쪽 탭을 우클릭하고 ‘내용 연결…’을 선택하세요.");
+
+    private void ReleaseDestinationContent(Destination destination)
+    {
+        EndDestinationUsage(destination);
+        if (_requestedDestination == destination)
+        {
+            _activationVersion++;
+            _requestedDestination = null;
+        }
         if (_webViews.TryGetValue(destination, out WebView2? webView))
             DisposeWebView(destination, webView);
         if (_active == destination)
         {
-            _active = null;
             _activeAppHandle = IntPtr.Zero;
-            UpdateDestinationSelection();
-            ShowPlaceholder("왼쪽 아이콘을 눌러 목적지를 여세요");
+            _appMinimizedWithHost = false;
         }
         foreach (IntPtr handle in _managedApps.Where(pair => pair.Value.Destination == destination)
                      .Select(pair => pair.Key).ToArray())
             RestoreApp(handle);
-        _state.Destinations.Remove(destination);
         _appBindings.Remove(destination);
         _activity.Remove(destination);
+        _faviconFallbackTried.Remove(destination);
         DeleteCachedFavicon(destination);
-        SaveState();
-        RebuildIcons();
     }
 
     // ---------- 창 조작 / 저장 ----------
@@ -809,6 +877,8 @@ public partial class MainWindow : Window
                 string.Equals(d.Kind, "layout", StringComparison.OrdinalIgnoreCase));
             foreach (Destination d in state.Destinations)
             {
+                if (d.IsEmpty)
+                    continue;
                 if (d.Kind.Length == 0)
                     d.Kind = d.Url.Length > 0 ? "web" : "app";
                 if (d.TitleKey.Length == 0)
@@ -868,6 +938,8 @@ public partial class MainWindow : Window
         _state.Top = Top;
         _state.Width = Width;
         _state.Height = Height;
+        _state.SidebarFraction = SidebarColumn.Width.Value /
+            (SidebarColumn.Width.Value + ContentColumn.Width.Value);
         _state.Topmost = Topmost;
         Directory.CreateDirectory(StateDir);
         string json = JsonSerializer.Serialize(_state,
