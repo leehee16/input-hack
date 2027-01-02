@@ -51,7 +51,7 @@ public partial class MainWindow
         Selector.SetIsSelected(button, ReferenceEquals(destination, _active));
 
         var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -77,7 +77,8 @@ public partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
             Style = fallbackStyle,
         };
-        var icon = new Grid();
+        bool hasNote = !string.IsNullOrWhiteSpace(destination.Note);
+        var icon = new Grid { Width = 24, Height = 24 };
         icon.Children.Add(new Border
         {
             Background = (Brush)FindResource("PanelBrush"),
@@ -85,7 +86,32 @@ public partial class MainWindow
         });
         icon.Children.Add(fallback);
         icon.Children.Add(image);
-        row.Children.Add(icon);
+        if (hasNote)
+        {
+            icon.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                BorderBrush = (Brush)FindResource("AccentBrush"),
+                IsHitTestVisible = false,
+            });
+        }
+
+        var noteButton = new Button
+        {
+            Style = (Style)FindResource("ChromeButtonStyle"),
+            Padding = new Thickness(3),
+            Content = icon,
+            ToolTip = hasNote ? "메모 편집" : "메모 추가",
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(noteButton, $"{destination.DisplayName} · {noteButton.ToolTip}");
+        noteButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            EditDestinationNote(destination);
+        };
+        row.Children.Add(noteButton);
 
         var title = new TextBlock
         {
@@ -122,7 +148,6 @@ public partial class MainWindow
         var captions = new StackPanel { Margin = new Thickness(3, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
         var heading = new Grid { Height = 18 };
         heading.Children.Add(title);
-        bool hasNote = !string.IsNullOrWhiteSpace(destination.Note);
         if (destination.Note is { } note && hasNote)
         {
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
@@ -159,33 +184,12 @@ public partial class MainWindow
             CornerRadius = new CornerRadius(5),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0),
             IsHitTestVisible = false,
             Style = runningStyle,
         };
-        var noteButton = new Button
-        {
-            Style = (Style)FindResource("ChromeButtonStyle"),
-            Padding = new Thickness(2),
-            Content = new Border
-            {
-                Width = 16,
-                Height = 16,
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1),
-                BorderBrush = hasNote ? (Brush)FindResource("AccentBrush") : Brushes.Transparent,
-                Child = runningDot,
-            },
-            ToolTip = hasNote ? "메모 편집" : "메모 추가",
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        AutomationProperties.SetName(noteButton, $"{destination.DisplayName} · {noteButton.ToolTip}");
-        noteButton.Click += (_, e) =>
-        {
-            e.Handled = true;
-            EditDestinationNote(destination);
-        };
-        Grid.SetColumn(noteButton, 2);
-        row.Children.Add(noteButton);
+        Grid.SetColumn(runningDot, 2);
+        row.Children.Add(runningDot);
         var statusDetail = new TextBlock { Visibility = Visibility.Collapsed };
         statusDetail.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(TextBlock.Foreground)) { Source = activityLabel });
         var statusLine = CreateDurationCell(statusDetail, null, out Path detailIcon);

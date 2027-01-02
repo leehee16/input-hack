@@ -62,7 +62,7 @@ public partial class MainWindow
         if (!next.IsValid || !previous.IsValid)
             return Task.FromResult<string?>("단축키 조합이 올바르지 않습니다.");
         if (next.Matches(previous))
-            return Task.FromResult<string?>("다음 목적지와 이전 목적지에는 다른 키를 지정해 주세요.");
+            return Task.FromResult<string?>("로테이션과 왔다리갔다리에는 다른 키를 지정해 주세요.");
 
         ShortcutSetting oldNext = _state.NextShortcut;
         ShortcutSetting oldPrevious = _state.PreviousShortcut;

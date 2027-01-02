@@ -22,7 +22,7 @@ public partial class MainWindow
         button.PreviewMouseLeftButtonDown += (_, e) => _destinationDragStart = e.GetPosition(IconStack);
         button.PreviewMouseMove += (_, e) =>
         {
-            if (e.LeftButton != MouseButtonState.Pressed || !button.IsMouseCaptured ||
+            if (e.LeftButton != MouseButtonState.Pressed || !button.IsMouseCaptureWithin ||
                 _draggedDestination is not null || button.Tag is not Destination destination)
                 return;
 
@@ -33,7 +33,7 @@ public partial class MainWindow
 
             e.Handled = true;
             _draggedDestination = destination;
-            button.ReleaseMouseCapture();
+            Mouse.Capture(null);
             try
             {
                 IncludedGroupDropZone.Visibility = IncludedDestinationsGrid.Children.Count == 0

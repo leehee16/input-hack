@@ -145,7 +145,7 @@ public partial class ShortcutSettingsWindow : Window
         }
         if (_next.Matches(_previous))
         {
-            ShowError("다음 목적지와 이전 목적지에는 다른 키를 지정해 주세요.");
+            ShowError("로테이션과 왔다리갔다리에는 다른 키를 지정해 주세요.");
             return;
         }
 
