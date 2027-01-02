@@ -14,6 +14,7 @@ namespace InputHack;
 
 public partial class MainWindow : Window
 {
+    private const string NoDestinationMessage = "왼쪽 탭을 열거나 앱의 제목 표시줄을 여기로 끌어오세요";
     private static readonly string StateDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InputHack");
     private static readonly string StatePath = Path.Combine(StateDir, "destinations.json");
@@ -77,6 +78,7 @@ public partial class MainWindow : Window
         {
             HwndSource.FromHwnd(OwnHandle).AddHook(WindowMessage);
             InitializeDestinationShortcuts();
+            InitializeWindowDrop();
         };
         FrameGrid.SizeChanged += (_, _) => SyncFrameWindowPositions();
         DpiChanged += (_, _) =>
@@ -112,6 +114,7 @@ public partial class MainWindow : Window
             _updateLifetime.Cancel();
             _updateTimer.Stop();
             DisposeDestinationShortcuts();
+            DisposeWindowDrop();
             _pollTimer.Stop();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
@@ -158,19 +161,21 @@ public partial class MainWindow : Window
         _runningDestinations.Clear();
         Destination? viewed = null;
         RefreshAppBindings();
-        var runningItems = _state.Destinations.Where(destination =>
-            destination.IsWeb
-                ? _webViews.TryGetValue(destination, out WebView2? webView) && GetWebCore(webView) is not null
-                : _appBindings.ContainsKey(destination)).ToHashSet();
+        var occupiedHandles = _appBindings.Values.Select(window => window.Handle).ToHashSet();
+        var availableExecutables = _openAppWindows.Where(window => !occupiedHandles.Contains(window.Handle))
+            .Select(window => window.ExePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (Button button in SidebarButtons())
         {
             var destination = (Destination)button.Tag;
-            bool running = runningItems.Contains(destination);
-            bool viewing = running && IsViewingDestination(destination);
+            bool selectable = destination.IsWeb
+                ? _webViews.TryGetValue(destination, out WebView2? webView) && GetWebCore(webView) is not null
+                : _appBindings.ContainsKey(destination) || availableExecutables.Contains(destination.ExePath);
+            bool running = selectable || (!destination.IsWeb && !destination.IsEmpty && HasExecutableWindow(destination));
+            bool viewing = selectable && IsViewingDestination(destination);
             if (viewing)
                 viewed = destination;
             SetDestinationStatus(button, running, UpdateDestinationActivity(destination, running, viewing, now));
-            if (running)
+            if (selectable)
                 _runningDestinations.Add(destination);
         }
         SetViewedDestination(viewed);
@@ -368,6 +373,16 @@ public partial class MainWindow : Window
         OpenWindow? window = FindAppWindow(destination);
         if (window is null)
         {
+            OpenWindow[] candidates = AvailableExecutableWindows(destination);
+            if (candidates.Length > 0)
+                return BindExecutableWindow(destination, candidates, isCurrent);
+            if (HasExecutableWindow(destination))
+            {
+                if (allowLaunch)
+                    MessageBox.Show(this, "이 실행 파일의 창은 다른 탭에 연결되어 있습니다.",
+                        Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                return null;
+            }
             if (!allowLaunch)
                 return null;
             if (!File.Exists(destination.ExePath))
@@ -401,6 +416,12 @@ public partial class MainWindow : Window
                 if (!isCurrent())
                     return null;
                 window = FindAppWindow(destination);
+                if (window is null)
+                {
+                    candidates = AvailableExecutableWindows(destination);
+                    if (candidates.Length > 0)
+                        return BindExecutableWindow(destination, candidates, isCurrent);
+                }
             }
         }
         if (window is null)
@@ -409,6 +430,15 @@ public partial class MainWindow : Window
                 Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
+        return window;
+    }
+
+    private OpenWindow? BindExecutableWindow(Destination destination, OpenWindow[] candidates, Func<bool> isCurrent)
+    {
+        OpenWindow? window = candidates.Length == 1 ? candidates[0] : SelectExecutableWindow(destination);
+        if (window is null || !isCurrent() || !CanBindWindow(destination, window))
+            return null;
+        _appBindings[destination] = window;
         return window;
     }
 
@@ -768,7 +798,7 @@ public partial class MainWindow : Window
         if (_active == destination)
         {
             _active = null;
-            ShowPlaceholder("왼쪽 아이콘을 눌러 목적지를 여세요");
+            ShowPlaceholder(NoDestinationMessage);
         }
         SaveState();
         RebuildIcons();
@@ -809,7 +839,7 @@ public partial class MainWindow : Window
     }
 
     private void ShowEmptyDestination() =>
-        ShowPlaceholder("빈 탭입니다. 왼쪽 탭을 우클릭하고 ‘내용 연결…’을 선택하세요.");
+        ShowPlaceholder("빈 탭입니다. 앱의 제목 표시줄을 여기로 끌어오거나 탭 메뉴에서 ‘내용 연결…’을 선택하세요.");
 
     private void ReleaseDestinationContent(Destination destination)
     {

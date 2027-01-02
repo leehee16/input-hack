@@ -70,5 +70,40 @@ public sealed class WindowMatcherTests
         Assert.Empty(WindowMatcher.MatchUnbound([destination], [window], [window.Handle]));
     }
 
+    [Fact]
+    public void MatchUnbound_ReusesSingleExecutableWindowWhenSessionTitleChanges()
+    {
+        var destination = new Destination { ExePath = TerminalPath, WindowTitle = "old session", TitleKey = "old session" };
+        OpenWindow newSession = Window(1, "new session");
+        var otherApp = new OpenWindow(new IntPtr(2), "old session", @"D:\Other\WindowsTerminal.exe", 43);
+
+        var matches = WindowMatcher.MatchUnbound([destination], [newSession, otherApp], []);
+
+        Assert.Equal(newSession, matches[destination]);
+    }
+
+    [Fact]
+    public void MatchUnbound_ReservesSingleExecutableWindowForBetterTitleMatch()
+    {
+        var renamed = new Destination { ExePath = TerminalPath, WindowTitle = "old session" };
+        var exact = new Destination { ExePath = TerminalPath, WindowTitle = "current session" };
+        OpenWindow window = Window(1, "current session");
+
+        var matches = WindowMatcher.MatchUnbound([renamed, exact], [window], []);
+
+        Assert.Equal(window, matches[exact]);
+        Assert.False(matches.ContainsKey(renamed));
+    }
+
+    [Fact]
+    public void MatchUnbound_LeavesSingleExecutableWindowAvailableWhenSeveralStaleTabsCouldUseIt()
+    {
+        var first = new Destination { ExePath = TerminalPath, WindowTitle = "old session 1" };
+        var second = new Destination { ExePath = TerminalPath, WindowTitle = "old session 2" };
+        OpenWindow window = Window(1, "current session");
+
+        Assert.Empty(WindowMatcher.MatchUnbound([first, second], [window], []));
+    }
+
     private static OpenWindow Window(int handle, string title) => new(new IntPtr(handle), title, TerminalPath, 42);
 }

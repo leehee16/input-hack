@@ -7,6 +7,27 @@ namespace InputHack;
 internal static class NativeMethods
 {
     internal delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    internal delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr window,
+        int objectId, int childId, uint eventThread, uint eventTime);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module,
+        WinEventProc callback, uint processId, uint threadId, uint flags);
+
+    [DllImport("user32.dll")]
+    internal static extern bool UnhookWinEvent(IntPtr hook);
+
+    [DllImport("user32.dll")]
+    internal static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    internal static extern short GetAsyncKeyState(int virtualKey);
+
+    [DllImport("user32.dll")]
+    internal static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetDpiForWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     internal static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -36,6 +57,13 @@ internal static class NativeMethods
     [DllImport("dwmapi.dll")]
     internal static extern int DwmSetWindowAttribute(
         IntPtr hWnd, int attribute, in int value, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     [DllImport("user32.dll")]
     internal static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
@@ -137,6 +165,13 @@ internal static class NativeMethods
     internal static extern bool DestroyIcon(IntPtr hIcon);
 
     internal const int GWL_EXSTYLE = -20;
+    internal const uint EVENT_SYSTEM_MOVESIZESTART = 0x000A;
+    internal const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
+    internal const uint WINEVENT_OUTOFCONTEXT = 0;
+    internal const uint WINEVENT_SKIPOWNPROCESS = 2;
+    internal const int SM_SWAPBUTTON = 23;
+    internal const int VK_LBUTTON = 1;
+    internal const int VK_RBUTTON = 2;
     internal const long WS_EX_TOOLWINDOW = 0x00000080;
     internal const long WS_EX_TOPMOST = 0x00000008;
     internal const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;

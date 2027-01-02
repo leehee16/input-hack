@@ -92,16 +92,7 @@ public partial class RegisterWindow : Window
     {
         SelectedWindow = chosen;
         if (_reconnecting is null)
-        {
-            Result = new Destination
-            {
-                Kind = "app",
-                Name = chosen.Title,
-                WindowTitle = chosen.Title,
-                TitleKey = chosen.Title,
-                ExePath = chosen.ExePath,
-            };
-        }
+            Result = Destination.FromWindow(chosen);
         DialogResult = true;
     }
 

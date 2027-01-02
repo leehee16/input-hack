@@ -48,6 +48,14 @@ public sealed class Destination
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesWebEventAlerts => IsWeb && WebEventAlerts;
 
+    internal static Destination FromWindow(OpenWindow window) => new()
+    {
+        Name = window.Title,
+        WindowTitle = window.Title,
+        TitleKey = window.Title,
+        ExePath = window.ExePath,
+    };
+
     public void AttachContent(Destination content)
     {
         TabName ??= Name;

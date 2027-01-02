@@ -217,7 +217,7 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
+        <Border x:Name="SidebarPanel" Grid.Row="1" Background="{StaticResource PanelBrush}"
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,1,0"
                 AllowDrop="True" PreviewDragOver="SidebarRegistration_DragOver"
                 PreviewDrop="SidebarRegistration_Drop" PreviewKeyDown="SidebarRegistration_KeyDown">
@@ -265,7 +265,7 @@
                 <Canvas x:Name="FrameSurface">
                     <Border x:Name="FrameMessage">
                         <TextBlock x:Name="FramePlaceholder"
-                                   Text="왼쪽 아이콘을 눌러 목적지를 여세요"
+                                   Text="왼쪽 탭을 열거나 앱의 제목 표시줄을 여기로 끌어오세요"
                                    Foreground="{StaticResource MutedTextBrush}" FontSize="14"
                                    TextAlignment="Center" TextWrapping="Wrap" Margin="12"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>

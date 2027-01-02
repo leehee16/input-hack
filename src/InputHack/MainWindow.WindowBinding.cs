@@ -5,6 +5,7 @@ namespace InputHack;
 public partial class MainWindow
 {
     private readonly Dictionary<Destination, OpenWindow> _appBindings = new();
+    private IReadOnlyList<OpenWindow> _openAppWindows = [];
 
     private void PruneAppBindings()
     {
@@ -21,10 +22,8 @@ public partial class MainWindow
         Destination[] unbound = _state.Destinations
             .Where(destination => !destination.IsWeb && !destination.IsEmpty &&
                 !_appBindings.ContainsKey(destination)).ToArray();
-        if (unbound.Length == 0)
-            return;
-
-        var matches = WindowMatcher.MatchUnbound(unbound, WindowFinder.ListOpenWindows(OwnHandle),
+        _openAppWindows = unbound.Length == 0 ? [] : WindowFinder.ListOpenWindows(OwnHandle);
+        var matches = WindowMatcher.MatchUnbound(unbound, _openAppWindows,
             _appBindings.Values.Select(window => window.Handle));
         foreach ((Destination destination, OpenWindow window) in matches)
         {
@@ -51,6 +50,32 @@ public partial class MainWindow
             .Where(window => !occupied.Contains(window.Handle))
             .OrderByDescending(window => string.Equals(window.ExePath, destination?.ExePath, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+    }
+
+    private OpenWindow[] AvailableExecutableWindows(Destination destination)
+    {
+        var occupied = _appBindings.Where(binding => binding.Key != destination)
+            .Select(binding => binding.Value.Handle).ToHashSet();
+        return _openAppWindows.Where(window => WindowMatcher.UsesExecutable(destination, window) &&
+            !occupied.Contains(window.Handle)).ToArray();
+    }
+
+    private bool HasExecutableWindow(Destination destination) =>
+        _openAppWindows.Any(window => WindowMatcher.UsesExecutable(destination, window)) ||
+        _appBindings.Values.Any(window => WindowMatcher.UsesExecutable(destination, window));
+
+    private OpenWindow? SelectExecutableWindow(Destination destination)
+    {
+        var dialog = new RegisterWindow(() =>
+        {
+            RefreshAppBindings();
+            return AvailableExecutableWindows(destination);
+        }, destination)
+        {
+            Owner = this,
+            Title = $"열린 창 선택 · {destination.DisplayName}",
+        };
+        return dialog.ShowDialog() == true ? dialog.SelectedWindow : null;
     }
 
     private bool CanBindWindow(Destination destination, OpenWindow window)

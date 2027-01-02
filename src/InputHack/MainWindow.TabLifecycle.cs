@@ -44,7 +44,7 @@ public partial class MainWindow
             {
                 _active = null;
                 UpdateDestinationSelection();
-                ShowPlaceholder("왼쪽 아이콘을 눌러 목적지를 여세요");
+                ShowPlaceholder(NoDestinationMessage);
             }
             RefreshRunningStates();
         }

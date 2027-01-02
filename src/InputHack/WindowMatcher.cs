@@ -30,8 +30,7 @@ internal static class WindowMatcher
         var proposals = new List<(Destination Destination, OpenWindow Window, int Priority)>();
         foreach (Destination destination in destinations)
         {
-            OpenWindow[] sameExe = windows.Where(window =>
-                string.Equals(window.ExePath, destination.ExePath, StringComparison.OrdinalIgnoreCase)).ToArray();
+            OpenWindow[] sameExe = windows.Where(window => UsesExecutable(destination, window)).ToArray();
             OpenWindow[] exact = sameExe.Where(window =>
                 string.Equals(window.Title, destination.WindowTitle, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (exact.Length > 0)
@@ -43,10 +42,11 @@ internal static class WindowMatcher
             string key = string.IsNullOrWhiteSpace(destination.TitleKey)
                 ? ExtractTitleKey(destination.WindowTitle ?? "")
                 : destination.TitleKey;
-            if (key.Length > 0)
+            OpenWindow[] hinted = key.Length == 0 ? [] : sameExe.Where(window =>
+                window.Title.Contains(key, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (hinted.Length > 0)
             {
-                AddUniqueProposal(destination, sameExe.Where(window =>
-                    window.Title.Contains(key, StringComparison.OrdinalIgnoreCase)), priority: 1);
+                AddUniqueProposal(destination, hinted, priority: 1);
             }
             else if (sameExe.Length == 1)
             {
@@ -54,9 +54,15 @@ internal static class WindowMatcher
             }
         }
 
+        var contestedExecutableFallbacks = proposals.Where(proposal => proposal.Priority == 2)
+            .GroupBy(proposal => proposal.Window.Handle)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key).ToHashSet();
         var matches = new Dictionary<Destination, OpenWindow>();
         foreach (var proposal in proposals.OrderBy(proposal => proposal.Priority))
         {
+            if (proposal.Priority == 2 && contestedExecutableFallbacks.Contains(proposal.Window.Handle))
+                continue;
             if (occupied.Add(proposal.Window.Handle))
                 matches.Add(proposal.Destination, proposal.Window);
         }
@@ -69,4 +75,8 @@ internal static class WindowMatcher
                 proposals.Add((destination, available[0], priority));
         }
     }
+
+    internal static bool UsesExecutable(Destination destination, OpenWindow window) =>
+        !string.IsNullOrWhiteSpace(destination.ExePath) &&
+        string.Equals(destination.ExePath, window.ExePath, StringComparison.OrdinalIgnoreCase);
 }
