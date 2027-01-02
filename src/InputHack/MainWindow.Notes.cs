@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace InputHack;
@@ -28,6 +29,7 @@ public partial class MainWindow
         var save = new Button
         {
             Content = "저장",
+            ToolTip = "Enter로 저장 · Shift+Enter로 줄바꿈",
             Style = style,
             Background = (Brush)FindResource("AccentSurfaceBrush"),
             Foreground = Foreground,
@@ -37,10 +39,20 @@ public partial class MainWindow
         panel.Children.Add(input);
         dialog.Content = panel;
 
-        save.Click += (_, _) =>
+        void SaveNote()
         {
             if (TrySaveNote(destination, input.Text, dialog))
                 dialog.DialogResult = true;
+        }
+
+        save.Click += (_, _) => SaveNote();
+        input.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.KeyboardDevice.Modifiers != ModifierKeys.None)
+                return;
+
+            e.Handled = true;
+            SaveNote();
         };
         dialog.Loaded += (_, _) => input.Focus();
 
