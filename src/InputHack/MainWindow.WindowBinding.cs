@@ -121,7 +121,6 @@ public partial class MainWindow
             destination.WorkingDirectory = null;
         }
         EndDestinationUsage(destination);
-        destination.TabName ??= destination.Name;
         destination.Name = window.Title;
         destination.WindowTitle = window.Title;
         destination.TitleKey = window.Title;

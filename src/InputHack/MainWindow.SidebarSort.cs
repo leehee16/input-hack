@@ -52,25 +52,26 @@ public partial class MainWindow
     {
         if (_closed || PresentationSource.FromVisual(IconStack) is null)
             return;
-        Button? hovered = null;
         Point point = Mouse.GetPosition(SidebarScrollViewer);
-        if (point.X >= 0 && point.Y >= 0 &&
-            point.X < SidebarScrollViewer.ActualWidth && point.Y < SidebarScrollViewer.ActualHeight)
-        {
-            for (DependencyObject? node = SidebarScrollViewer.InputHitTest(point) as DependencyObject;
-                 node is not null; node = VisualTreeHelper.GetParent(node))
-            {
-                if (node is Button { Tag: Destination destination } button &&
-                    _sidebarRows.TryGetValue(destination, out Button? row) && ReferenceEquals(button, row))
-                {
-                    hovered = button;
-                    break;
-                }
-            }
-        }
-        ApplySidebarHover(hovered);
+        ApplySidebarHover(SidebarViewportContains(point) ? SidebarTabAtViewportPoint(point) : null);
     }
 
+    private bool SidebarViewportContains(Point point) =>
+        point.X >= 0 && point.Y >= 0 &&
+        point.X < SidebarScrollViewer.ActualWidth && point.Y < SidebarScrollViewer.ActualHeight;
+
+    private Button? SidebarTabAtViewportPoint(Point point)
+    {
+        for (DependencyObject? node = SidebarScrollViewer.InputHitTest(point) as DependencyObject;
+             node is not null; node = node is Visual ? VisualTreeHelper.GetParent(node)
+                 : (node as FrameworkContentElement)?.Parent)
+        {
+            if (node is Button { Tag: Destination destination } button &&
+                _sidebarRows.TryGetValue(destination, out Button? row) && ReferenceEquals(button, row))
+                return button;
+        }
+        return null;
+    }
     private void ApplySidebarHover(Button? hovered)
     {
         foreach (Button button in _sidebarRows.Values)

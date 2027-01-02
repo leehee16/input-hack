@@ -22,7 +22,11 @@ public partial class MainWindow
     private void SidebarRegistration_DragOver(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
+        {
+            if (IsBottomGroupBackground(e))
+                TabTarget_DragOver(sender, e);
             return;
+        }
 
         e.Handled = true;
         bool supported = e.Data.GetData(DataFormats.FileDrop) is string[] files
@@ -34,7 +38,11 @@ public partial class MainWindow
     private void SidebarRegistration_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
+        {
+            if (IsBottomGroupBackground(e))
+                SidebarGroup_Drop(BottomGroupDropZone, e);
             return;
+        }
 
         e.Handled = true;
         e.Effects = DragDropEffects.None;

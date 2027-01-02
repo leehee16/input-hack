@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -14,7 +15,16 @@ public sealed class Destination
     public string? CustomName { get; set; }
     public string? Note { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? TabName ?? Name : CustomName;
+    public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? DefaultDisplayName : CustomName;
+
+    internal string DefaultDisplayName
+    {
+        get
+        {
+            string? executable = IsEmpty || IsWeb ? null : Path.GetFileName(ExePath);
+            return TabName ?? (string.IsNullOrWhiteSpace(executable) ? Name : executable);
+        }
+    }
     /// <summary>목적지 종류: "app", "web".</summary>
     public string Kind { get; set; } = "app";
     /// <summary>웹 목적지 주소. Kind가 "web"일 때 쓴다.</summary>
@@ -74,6 +84,7 @@ public sealed class Destination
 
     public void DetachContent()
     {
+        TabName = DefaultDisplayName;
         AttachContent(new Destination { Kind = EmptyKind });
     }
 

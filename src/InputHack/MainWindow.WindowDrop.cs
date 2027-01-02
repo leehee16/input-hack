@@ -1,6 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace InputHack;
@@ -170,15 +168,7 @@ public partial class MainWindow
     private Destination? SidebarTabAt(Point screenPoint)
     {
         Point localPoint = SidebarScrollViewer.PointFromScreen(screenPoint);
-        if (!new Rect(new Size(SidebarScrollViewer.ActualWidth, SidebarScrollViewer.ActualHeight)).Contains(localPoint))
-            return null;
-
-        for (DependencyObject? node = SidebarScrollViewer.InputHitTest(localPoint) as DependencyObject;
-             node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (node is Button { Tag: Destination destination })
-                return destination;
-        }
-        return null;
+        return SidebarViewportContains(localPoint)
+            ? (Destination?)SidebarTabAtViewportPoint(localPoint)?.Tag : null;
     }
 }

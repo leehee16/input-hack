@@ -43,8 +43,7 @@ public partial class MainWindow
                     ? Visibility.Visible : Visibility.Collapsed;
                 ExcludedGroupDropZone.Visibility = ExcludedDestinationsGrid.Children.Count == 0
                     ? Visibility.Visible : Visibility.Collapsed;
-                BottomGroupDropZone.Visibility = BottomDestinationsGrid.Children.Count == 0
-                    ? Visibility.Visible : Visibility.Collapsed;
+                BottomGroupDropZone.Visibility = Visibility.Visible;
                 FrameDropPopup.IsOpen = true;
                 DragDrop.DoDragDrop(button, new DataObject(DestinationDragFormat, true), DragDropEffects.Move);
             }
@@ -93,7 +92,7 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void EmptyGroup_Drop(object sender, DragEventArgs e)
+    private void SidebarGroup_Drop(object sender, DragEventArgs e)
     {
         SidebarGroup group = sender == IncludedGroupDropZone ? SidebarGroup.Top
             : sender == ExcludedGroupDropZone ? SidebarGroup.Middle : SidebarGroup.Bottom;
@@ -112,6 +111,17 @@ public partial class MainWindow
 
     private bool IsDestinationDrag(DragEventArgs e) =>
         _draggedDestination is not null && e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
+
+    private bool IsBottomGroupBackground(DragEventArgs e)
+    {
+        if (!IsDestinationDrag(e) || !BottomSeparator.IsVisible)
+            return false;
+
+        Point point = e.GetPosition(SidebarScrollViewer);
+        Point divider = BottomSeparator.TranslatePoint(new Point(), SidebarScrollViewer);
+        return point.Y >= Math.Max(0, divider.Y) && SidebarViewportContains(point) &&
+            SidebarTabAtViewportPoint(point) is null;
+    }
 
     private bool MoveDestination(Destination source, SidebarGroup group, Destination? anchor, bool after)
     {

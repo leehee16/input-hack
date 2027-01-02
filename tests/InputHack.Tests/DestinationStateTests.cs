@@ -90,6 +90,25 @@ public sealed class DestinationStateTests
     }
 
     [Fact]
+    public void ExternalWindow_DefaultsToExecutableNameAndKeepsTheContentTitle()
+    {
+        var window = new OpenWindow(new IntPtr(1), "Warp 세션", @"C:\Apps\Warp.exe", 42);
+        Destination tab = Destination.FromWindow(window);
+
+        Assert.Equal("Warp.exe", tab.DisplayName);
+        Assert.Equal("Warp 세션", tab.Name);
+        Assert.Equal("Warp 세션", tab.WindowTitle);
+        tab.CustomName = "작업 터미널";
+        Assert.Equal("작업 터미널", tab.DisplayName);
+        tab.CustomName = null;
+
+        tab.DetachContent();
+        tab.AttachContent(new Destination { Kind = "web", Name = "사이트", Url = "https://example.com/" });
+        Assert.Equal("Warp.exe", tab.DisplayName);
+        Assert.Equal("사이트", tab.Name);
+    }
+
+    [Fact]
     public void MissingPlacementAndSessionIds_LoadLegacyData()
     {
         const string json = """

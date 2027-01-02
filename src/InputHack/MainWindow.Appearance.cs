@@ -120,7 +120,18 @@ public partial class MainWindow
         Grid.SetColumn(totalCell, 2);
         timingRow.Children.Add(totalCell);
         var captions = new StackPanel { Margin = new Thickness(3, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
-        captions.Children.Add(title);
+        var heading = new Grid { Height = 18 };
+        heading.Children.Add(title);
+        bool hasNote = !string.IsNullOrWhiteSpace(destination.Note);
+        if (destination.Note is { } note && hasNote)
+        {
+            heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+            heading.ColumnDefinitions.Add(new ColumnDefinition());
+            Canvas preview = CreateSidebarNotePreview(note);
+            Grid.SetColumn(preview, 1);
+            heading.Children.Add(preview);
+        }
+        captions.Children.Add(heading);
         captions.Children.Add(timingRow);
         Grid.SetColumn(captions, 1);
         row.Children.Add(captions);
@@ -151,7 +162,6 @@ public partial class MainWindow
             IsHitTestVisible = false,
             Style = runningStyle,
         };
-        bool hasNote = !string.IsNullOrWhiteSpace(destination.Note);
         var noteButton = new Button
         {
             Style = (Style)FindResource("ChromeButtonStyle"),
@@ -187,6 +197,41 @@ public partial class MainWindow
         button.Content = row;
         button.ToolTip = CreateDestinationToolTip(button, destination, statusLine, totalLine);
         ToolTipService.SetShowDuration(button, int.MaxValue);
+    }
+
+    private Canvas CreateSidebarNotePreview(string note)
+    {
+        var preview = new Canvas { Margin = new Thickness(5, 0, 0, 0), ClipToBounds = true };
+        var text = new TextBlock
+        {
+            Text = note.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' '),
+            Foreground = (Brush)FindResource("MutedTextBrush"),
+            FontSize = 11,
+            TextWrapping = TextWrapping.NoWrap,
+            IsHitTestVisible = false,
+        };
+        Canvas.SetTop(text, 2);
+        preview.Children.Add(text);
+        preview.SizeChanged += (_, _) =>
+        {
+            double width = preview.ActualWidth;
+            if (width <= 0 || text.DesiredSize.Width <= width)
+            {
+                preview.OpacityMask = null;
+                return;
+            }
+
+            var fade = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5),
+            };
+            fade.GradientStops.Add(new GradientStop(Colors.White, Math.Max(0, 1 - 12 / width)));
+            fade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+            fade.Freeze();
+            preview.OpacityMask = fade;
+        };
+        return preview;
     }
 
     private ToolTip CreateDestinationToolTip(Button target, Destination destination,

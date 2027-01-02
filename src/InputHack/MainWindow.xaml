@@ -239,12 +239,12 @@
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
                         Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
                 <Border x:Name="IncludedGroupDropZone" DockPanel.Dock="Top" Visibility="Collapsed"
-                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="SidebarGroup_Drop"
                         Background="{StaticResource AccentSurfaceBrush}" Margin="0,0,0,6" Padding="8,7">
                     <TextBlock Text="위쪽에 놓기" HorizontalAlignment="Center"/>
                 </Border>
                 <Border x:Name="BottomGroupDropZone" DockPanel.Dock="Bottom" Visibility="Collapsed"
-                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="SidebarGroup_Drop"
                         Background="{StaticResource AccentSurfaceBrush}" Margin="0,6,0,0" Padding="8,7">
                     <TextBlock Text="아래쪽에 놓기" HorizontalAlignment="Center"/>
                 </Border>
@@ -257,7 +257,7 @@
                         <Border x:Name="CycleSeparator" Height="1" Margin="0,7,0,8" Visibility="Collapsed"
                                 Background="{StaticResource EdgeBrush}" IsHitTestVisible="False"/>
                         <Border x:Name="ExcludedGroupDropZone" Visibility="Collapsed" Margin="0,0,0,4" Padding="8,7"
-                                AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                                AllowDrop="True" DragOver="TabTarget_DragOver" Drop="SidebarGroup_Drop"
                                 Background="{StaticResource AccentSurfaceBrush}">
                             <TextBlock Text="가운데에 놓기" HorizontalAlignment="Center"/>
                         </Border>
