@@ -1,4 +1,3 @@
-using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -17,14 +16,7 @@ public sealed class Destination
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? DefaultDisplayName : CustomName;
 
-    internal string DefaultDisplayName
-    {
-        get
-        {
-            string? executable = IsEmpty || IsWeb ? null : Path.GetFileName(ExePath);
-            return TabName ?? (string.IsNullOrWhiteSpace(executable) ? Name : executable);
-        }
-    }
+    internal string DefaultDisplayName => TabName ?? Name;
     /// <summary>목적지 종류: "app", "web".</summary>
     public string Kind { get; set; } = "app";
     /// <summary>웹 목적지 주소. Kind가 "web"일 때 쓴다.</summary>
@@ -46,6 +38,7 @@ public sealed class Destination
     /// <summary>액자 너비와 높이에 대한 목적지 표시 크기의 백분율.</summary>
     public int FrameScalePercent { get; set; } = 100;
     public FramePlacement? FramePlacement { get; set; }
+    public Destination? SecondWindow { get; set; }
     /// <summary>웹 탭의 이벤트 기반 알림(제목 읽지 않은 개수·DOM 이벤트·사이트 알림) 사용 여부.</summary>
     public bool WebEventAlerts { get; set; }
     /// <summary>
@@ -85,6 +78,7 @@ public sealed class Destination
     public void DetachContent()
     {
         TabName = DefaultDisplayName;
+        SecondWindow = null;
         AttachContent(new Destination { Kind = EmptyKind });
     }
 
@@ -116,6 +110,12 @@ public sealed record FramePlacement(double Left, double Top, double Width, doubl
     [JsonIgnore]
     public bool IsValid => Left >= 0 && Top >= 0 && Width > 0 && Height > 0 &&
         Left + Width <= 1 + 1e-9 && Top + Height <= 1 + 1e-9;
+
+    internal static (FramePlacement Left, FramePlacement Right) SplitHorizontally(double gutterRatio)
+    {
+        double half = (1 - gutterRatio) / 2;
+        return (new FramePlacement(0, 0, half, 1), new FramePlacement(1 - half, 0, half, 1));
+    }
 
     internal FramePlacement Resize(double width, double height)
     {

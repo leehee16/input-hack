@@ -22,9 +22,20 @@ public partial class MainWindow
         Destination[] unbound = _state.Destinations
             .Where(destination => !destination.IsWeb && !destination.IsEmpty &&
                 !_appBindings.ContainsKey(destination)).ToArray();
-        _openAppWindows = unbound.Length == 0 ? [] : WindowFinder.ListOpenWindows(OwnHandle);
-        var matches = WindowMatcher.MatchUnbound(unbound, _openAppWindows,
-            _appBindings.Values.Select(window => window.Handle));
+        Destination[] unboundSecond = _state.Destinations.Select(tab => tab.SecondWindow)
+            .OfType<Destination>().Where(second => !_appBindings.ContainsKey(second)).ToArray();
+        _openAppWindows = unbound.Length == 0 && unboundSecond.Length == 0
+            ? [] : WindowFinder.ListOpenWindows(OwnHandle);
+        var occupied = _appBindings.Values.Select(window => window.Handle).ToHashSet();
+        foreach ((Destination second, OpenWindow window) in WindowMatcher.MatchExactTitles(unboundSecond, _openAppWindows, occupied))
+        {
+            if (WindowFinder.IsCurrentWindow(window))
+            {
+                _appBindings.Add(second, window);
+                occupied.Add(window.Handle);
+            }
+        }
+        var matches = WindowMatcher.MatchUnbound(unbound, _openAppWindows, occupied);
         foreach ((Destination destination, OpenWindow window) in matches)
         {
             if (WindowFinder.IsCurrentWindow(window))
@@ -121,6 +132,7 @@ public partial class MainWindow
             destination.WorkingDirectory = null;
         }
         EndDestinationUsage(destination);
+        destination.TabName ??= destination.Name;
         destination.Name = window.Title;
         destination.WindowTitle = window.Title;
         destination.TitleKey = window.Title;

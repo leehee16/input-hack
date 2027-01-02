@@ -29,9 +29,9 @@ public partial class MainWindow
             if (focused is not null && _webViews.TryGetValue(focused, out var browser) &&
                 browser.IsVisible && browser.IsKeyboardFocusWithin)
                 return focused == destination;
-            return _active == destination;
+            return _active == destination && _secondAppHandle == IntPtr.Zero;
         }
-        return _active == destination && !destination.IsWeb && foreground == _activeAppHandle;
+        return _active == destination && IsDisplayedAppHandle(foreground);
     }
 
     private bool UpdateDestinationActivity(Destination destination, bool running, bool viewing, long now)

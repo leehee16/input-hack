@@ -42,9 +42,11 @@ public partial class MainWindow
             DisposeWebView(destination, view);
             if (_active == destination)
             {
-                _active = null;
+                if (!TryGetDisplayedSecondApp(out _))
+                    _active = null;
                 UpdateDestinationSelection();
                 ShowPlaceholder(NoDestinationMessage);
+                SyncFrameWindowPositions();
             }
             RefreshRunningStates();
         }
@@ -54,7 +56,7 @@ public partial class MainWindow
     {
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
-            if (handle != _activeAppHandle && !IsSameWindow(handle, app))
+            if (!IsDisplayedAppHandle(handle) && !IsSameWindow(handle, app))
                 RestoreApp(handle);
         }
     }

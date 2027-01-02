@@ -176,6 +176,18 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="WindowDropHintStyle" TargetType="Border">
+            <Setter Property="Background" Value="#F0222222"/>
+            <Setter Property="BorderBrush" Value="#C5C5C5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14,4,14,12"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,14,0,0"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -220,8 +232,10 @@
         <Border x:Name="SidebarPanel" Grid.Row="1" Background="{StaticResource PanelBrush}"
                 BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,0,1,0"
                 AllowDrop="True" PreviewDragOver="SidebarRegistration_DragOver"
-                PreviewDrop="SidebarRegistration_Drop" PreviewKeyDown="SidebarRegistration_KeyDown">
-            <DockPanel Margin="7,8">
+                PreviewDrop="SidebarRegistration_Drop" PreviewDragLeave="SidebarRegistration_DragLeave"
+                PreviewKeyDown="SidebarRegistration_KeyDown">
+            <Grid>
+              <DockPanel Margin="7,8">
                 <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Content="설정" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Settings_Click">
                     <Button.ContextMenu>
@@ -267,7 +281,14 @@
                         <UniformGrid x:Name="BottomDestinationsGrid" Columns="2"/>
                     </StackPanel>
                 </ScrollViewer>
-            </DockPanel>
+              </DockPanel>
+              <Border x:Name="SidebarRegistrationHint" Style="{StaticResource WindowDropHintStyle}">
+                  <StackPanel>
+                      <TextBlock Text="+" FontSize="38" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                      <TextBlock Text="놓아서 등록" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                  </StackPanel>
+              </Border>
+            </Grid>
         </Border>
 
         <GridSplitter Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
@@ -280,13 +301,12 @@
 
         <Border Grid.Row="1" Grid.Column="2" Margin="8,8,8,16"
                 Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
-            <Grid x:Name="FrameLayoutRoot" ClipToBounds="True" Background="Transparent"
-                  AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
+            <Grid x:Name="FrameLayoutRoot" ClipToBounds="True" Background="Transparent">
                 <Grid x:Name="FrameGrid" ClipToBounds="True" Margin="0,0,28,28">
                     <Canvas x:Name="FrameSurface">
                         <Border x:Name="FrameMessage">
                             <TextBlock x:Name="FramePlaceholder"
-                                       Text="왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요"
+                                       Text="왼쪽에서 탭을 선택하거나 앱의 제목 표시줄을 사이드바에 놓으세요"
                                        Foreground="{StaticResource MutedTextBrush}" FontSize="14"
                                        TextAlignment="Center" TextWrapping="Wrap" Margin="12"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -318,14 +338,13 @@
                         </Thumb.Template>
                     </Thumb>
                 </Canvas>
-                <Popup x:Name="FrameDropPopup" Placement="Relative" PlacementTarget="{Binding ElementName=FrameLayoutRoot}"
-                       StaysOpen="True" Focusable="False">
-                    <Border Width="{Binding ActualWidth, ElementName=FrameLayoutRoot}"
-                            Height="{Binding ActualHeight, ElementName=FrameLayoutRoot}"
-                            Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentBrush}"
-                            BorderThickness="2" AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
-                        <TextBlock Text="여기에 놓아 탭 열기" FontSize="14" Foreground="#F1F1F1"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Popup x:Name="FrameWindowDropPopup" Placement="Relative" PlacementTarget="{Binding ElementName=FrameLayoutRoot}"
+                       VerticalOffset="14" StaysOpen="True" Focusable="False" AllowsTransparency="True" IsHitTestVisible="False">
+                    <Border Style="{StaticResource WindowDropHintStyle}" Visibility="Visible" Margin="0" Width="124">
+                        <StackPanel>
+                            <TextBlock Text="+" FontSize="38" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                            <TextBlock Text="놓아서 창 추가" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                        </StackPanel>
                     </Border>
                 </Popup>
             </Grid>

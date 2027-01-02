@@ -79,4 +79,24 @@ internal static class WindowMatcher
     internal static bool UsesExecutable(Destination destination, OpenWindow window) =>
         !string.IsNullOrWhiteSpace(destination.ExePath) &&
         string.Equals(destination.ExePath, window.ExePath, StringComparison.OrdinalIgnoreCase);
+
+    internal static Dictionary<Destination, OpenWindow> MatchExactTitles(IEnumerable<Destination> destinations,
+        IReadOnlyList<OpenWindow> windows, IEnumerable<IntPtr> occupiedHandles)
+    {
+        var occupied = occupiedHandles.ToHashSet();
+        var matches = new Dictionary<Destination, OpenWindow>();
+        foreach (Destination destination in destinations)
+        {
+            var candidates = windows.Where(window => !occupied.Contains(window.Handle) &&
+                UsesExecutable(destination, window) &&
+                string.Equals(window.Title, destination.WindowTitle, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            if (candidates.Length == 1)
+            {
+                matches.Add(destination, candidates[0]);
+                occupied.Add(candidates[0].Handle);
+            }
+        }
+        return matches;
+    }
 }

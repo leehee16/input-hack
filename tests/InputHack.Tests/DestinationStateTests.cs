@@ -90,12 +90,12 @@ public sealed class DestinationStateTests
     }
 
     [Fact]
-    public void ExternalWindow_DefaultsToExecutableNameAndKeepsTheContentTitle()
+    public void ExternalWindow_DefaultsToTheWindowTitleAndKeepsTheTabNameWhenReused()
     {
         var window = new OpenWindow(new IntPtr(1), "Warp 세션", @"C:\Apps\Warp.exe", 42);
         Destination tab = Destination.FromWindow(window);
 
-        Assert.Equal("Warp.exe", tab.DisplayName);
+        Assert.Equal("Warp 세션", tab.DisplayName);
         Assert.Equal("Warp 세션", tab.Name);
         Assert.Equal("Warp 세션", tab.WindowTitle);
         tab.CustomName = "작업 터미널";
@@ -104,7 +104,7 @@ public sealed class DestinationStateTests
 
         tab.DetachContent();
         tab.AttachContent(new Destination { Kind = "web", Name = "사이트", Url = "https://example.com/" });
-        Assert.Equal("Warp.exe", tab.DisplayName);
+        Assert.Equal("Warp 세션", tab.DisplayName);
         Assert.Equal("사이트", tab.Name);
     }
 
@@ -130,6 +130,29 @@ public sealed class DestinationStateTests
     {
         var placement = new FramePlacement(0.3, 0.2, 0.5, 0.5);
         Assert.Equal(new FramePlacement(0.3, 0.2, 0.12, 0.8), placement.Resize(0, 1));
+    }
+
+    [Fact]
+    public void Split_ProducesEqualNonOverlappingLeftAndRightAreas()
+    {
+        var (left, right) = FramePlacement.SplitHorizontally(0.1);
+        Assert.Equal(left.Width, right.Width);
+        Assert.Equal(1, left.Height);
+        Assert.Equal(1, right.Height);
+        Assert.True(left.IsValid && right.IsValid);
+        Assert.Equal(0.1, right.Left - (left.Left + left.Width), 8);
+        Assert.Equal(1, right.Left + right.Width, 8);
+    }
+
+    [Fact]
+    public void SecondWindow_SurvivesReloadAndClearsWhenTheTabIsEmptied()
+    {
+        var tab = new Destination { Name = "왼쪽", SecondWindow = new Destination { Name = "오른쪽", ExePath = "app.exe" } };
+        var restored = JsonSerializer.Deserialize<Destination>(JsonSerializer.Serialize(tab))!;
+        Assert.Equal("오른쪽", restored.SecondWindow?.Name);
+        restored.DetachContent();
+        Assert.True(restored.IsEmpty);
+        Assert.Null(restored.SecondWindow);
     }
 
     [Fact]

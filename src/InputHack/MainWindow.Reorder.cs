@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 
 namespace InputHack;
 
@@ -10,7 +9,6 @@ public partial class MainWindow
     private const string DestinationDragFormat = "InputHack.Destination";
     private Point _destinationDragStart;
     private Destination? _draggedDestination;
-    private bool _openDraggedDestination;
 
     public static readonly DependencyProperty DropEdgeProperty = DependencyProperty.RegisterAttached(
         "DropEdge", typeof(string), typeof(MainWindow), new PropertyMetadata("None"));
@@ -35,7 +33,6 @@ public partial class MainWindow
 
             e.Handled = true;
             _draggedDestination = destination;
-            _openDraggedDestination = false;
             button.ReleaseMouseCapture();
             try
             {
@@ -44,12 +41,10 @@ public partial class MainWindow
                 ExcludedGroupDropZone.Visibility = ExcludedDestinationsGrid.Children.Count == 0
                     ? Visibility.Visible : Visibility.Collapsed;
                 BottomGroupDropZone.Visibility = Visibility.Visible;
-                FrameDropPopup.IsOpen = true;
                 DragDrop.DoDragDrop(button, new DataObject(DestinationDragFormat, true), DragDropEffects.Move);
             }
             finally
             {
-                FrameDropPopup.IsOpen = false;
                 IncludedGroupDropZone.Visibility = Visibility.Collapsed;
                 ExcludedGroupDropZone.Visibility = Visibility.Collapsed;
                 BottomGroupDropZone.Visibility = Visibility.Collapsed;
@@ -57,8 +52,6 @@ public partial class MainWindow
                 foreach (Button row in _sidebarRows.Values)
                     SetDropEdge(row, "None");
             }
-            if (_openDraggedDestination)
-                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(async () => await ActivateAsync(destination)));
         };
         button.DragOver += (_, e) =>
         {
@@ -99,13 +92,6 @@ public partial class MainWindow
         bool moved = IsDestinationDrag(e) && _draggedDestination is { } source &&
             MoveDestination(source, group, anchor: null, after: true);
         e.Effects = moved ? DragDropEffects.Move : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void FrameTab_Drop(object sender, DragEventArgs e)
-    {
-        _openDraggedDestination = IsDestinationDrag(e);
-        e.Effects = _openDraggedDestination ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
 

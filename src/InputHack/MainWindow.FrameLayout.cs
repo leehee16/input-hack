@@ -57,6 +57,8 @@ public partial class MainWindow
         double height = FrameGrid.ActualHeight;
         if (destination is null)
             return new Rect(0, 0, width, height);
+        if (destination == _active && TryGetDisplayedSecondApp(out _) && HasPrimaryWindow())
+            return GetSplitBounds().Left;
 
         FramePlacement placement = _frameResize is { } resize && resize.Destination == destination
             ? resize.Current : destination.GetFramePlacement();
@@ -140,7 +142,7 @@ public partial class MainWindow
             return;
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
-            if (handle == _activeAppHandle || !IsSameWindow(handle, app))
+            if (IsDisplayedAppHandle(handle) || !IsSameWindow(handle, app))
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
                 continue;
@@ -155,7 +157,7 @@ public partial class MainWindow
             return;
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
-            if (handle == _activeAppHandle || !IsSameWindow(handle, app))
+            if (IsDisplayedAppHandle(handle) || !IsSameWindow(handle, app))
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
                 continue;
@@ -176,7 +178,7 @@ public partial class MainWindow
             return;
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
-            if (handle == _activeAppHandle || handle == foreground || !IsSameWindow(handle, app))
+            if (IsDisplayedAppHandle(handle) || handle == foreground || !IsSameWindow(handle, app))
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
                 continue;
@@ -186,10 +188,7 @@ public partial class MainWindow
         }
         // 활성 앱 창이 액자 뒤로 밀렸으면 앱 창을 HWND_TOPMOST로 올리는 대신 액자를 앱 창 바로 뒤로 내린다
         // (Topmost 상태에서 열린 우클릭 메뉴 팝업을 앱 창이 덮지 않게).
-        IntPtr active = _activeAppHandle;
-        if (active != IntPtr.Zero && NativeMethods.IsWindowVisible(active) && !NativeMethods.IsIconic(active) &&
-            WindowFinder.IsBehind(active, OwnHandle))
-            WindowFinder.KeepActiveAppInFront(active, OwnHandle);
+        KeepDisplayedAppsInFront();
     }
 
     private void SyncFrameContent()

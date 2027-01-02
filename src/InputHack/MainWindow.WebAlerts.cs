@@ -125,7 +125,7 @@ public partial class MainWindow
     {
         if (_closed || !destination.UsesWebEventAlerts || !_state.Destinations.Contains(destination) ||
             !_webViews.TryGetValue(destination, out WebView2? current) || current != subscription.View ||
-            IsViewingDestination(destination) ||
+            (IsViewingDestination(destination) && NativeMethods.GetForegroundWindow() != _secondAppHandle) ||
             (_activity.TryGetValue(destination, out var activity) && activity.HasReply))
             return;
 

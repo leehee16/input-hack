@@ -277,10 +277,10 @@ public partial class MainWindow
         }
 
         menu.Items.Add(new Separator());
-        var placement = new MenuItem { Header = "액자 안 위치·크기 편집…" };
+        var placement = new MenuItem { Header = "액자 안 위치·크기 편집…", IsEnabled = destination.SecondWindow is null };
         placement.Click += (_, _) => EditFramePlacement(destination);
         menu.Items.Add(placement);
-        var size = new MenuItem { Header = "액자 안 표시 크기" };
+        var size = new MenuItem { Header = "액자 안 표시 크기", IsEnabled = destination.SecondWindow is null };
         foreach (int percent in new[] { 100, 85, 70, 55 })
         {
             var option = new MenuItem
@@ -294,6 +294,27 @@ public partial class MainWindow
             size.Items.Add(option);
         }
         menu.Items.Add(size);
+        if (CanAddSecondWindow(destination))
+        {
+            var addWindow = new MenuItem { Header = "창 추가…" };
+            addWindow.Click += async (_, _) => await AddSecondWindowFromMenuAsync(destination);
+            menu.Items.Add(addWindow);
+        }
+        else if (destination.SecondWindow is not null)
+        {
+            var reopenWindow = new MenuItem { Header = "두 번째 창 다시 보기" };
+            reopenWindow.Click += async (_, _) => await ActivateAsync(destination, allowLaunch: false);
+            menu.Items.Add(reopenWindow);
+            var detachWindow = new MenuItem { Header = "두 번째 창 빼기" };
+            detachWindow.Click += (_, _) =>
+            {
+                ReleaseSecondWindow(destination);
+                SyncFrameWindowPositions();
+                SaveState();
+                RebuildIcons();
+            };
+            menu.Items.Add(detachWindow);
+        }
         var groups = new MenuItem { Header = "사이드바에서 옮기기" };
         foreach (var (group, name) in new[]
                  {

@@ -14,7 +14,7 @@ namespace InputHack;
 
 public partial class MainWindow : Window
 {
-    private const string NoDestinationMessage = "왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요";
+    private const string NoDestinationMessage = "왼쪽에서 탭을 선택하거나 앱의 제목 표시줄을 사이드바에 놓으세요";
     private static readonly string StateDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InputHack");
     private static readonly string StatePath = Path.Combine(StateDir, "destinations.json");
@@ -93,16 +93,19 @@ public partial class MainWindow : Window
             // 앱 창을 HWND_TOPMOST로 올리면 열린 우클릭 메뉴 팝업을 덮을 수 있고,
             // 액자가 위로 올라온 순간 액자 영역의 빈 판이 드러나 보인다.
             // 모달 대화상자가 떠 있는 동안에는 앱 창을 액자 뒤로 내려 둔 상태를 유지한다(대화상자를 덮지 않게).
-            if (!IsModalOpen && SyncActiveAppWindow())
-                WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
+            if (!IsModalOpen)
+            {
+                SyncActiveAppWindow();
+                KeepDisplayedAppsInFront();
+            }
             SyncFrameContent();
             if (IsModalOpen)
                 return;
             // Windows가 활성화 처리 뒤에 액자를 밴드 맨 위로 올리는 경우까지 한 박자 뒤에 다시 맞춘다.
             Dispatcher.InvokeAsync(() =>
             {
-                if (!_closed && !IsModalOpen && _activeAppHandle != IntPtr.Zero)
-                    WindowFinder.KeepActiveAppInFront(_activeAppHandle, OwnHandle);
+                if (!_closed && !IsModalOpen)
+                    KeepDisplayedAppsInFront();
             }, DispatcherPriority.Loaded);
         };
         Closing += (_, _) => SaveState();
@@ -175,6 +178,7 @@ public partial class MainWindow : Window
             bool selectable = destination.IsWeb
                 ? _webViews.TryGetValue(destination, out WebView2? webView) && GetWebCore(webView) is not null
                 : _appBindings.ContainsKey(destination) || availableExecutables.Contains(destination.ExePath);
+            selectable |= destination.SecondWindow is { } second && _appBindings.ContainsKey(second);
             bool running = selectable || (!destination.IsWeb && !destination.IsEmpty && HasExecutableWindow(destination));
             bool viewing = selectable && IsViewingDestination(destination);
             if (viewing)
@@ -183,7 +187,8 @@ public partial class MainWindow : Window
             if (selectable)
                 _runningDestinations.Add(destination);
         }
-        SetViewedDestination(viewed);
+        SetViewedDestination(viewed, viewed == _active && _secondAppHandle != IntPtr.Zero &&
+            NativeMethods.GetForegroundWindow() == _secondAppHandle ? viewed?.SecondWindow : viewed);
         SyncFrameContent();
         SaveUsageIfDue(now);
     }
@@ -193,7 +198,7 @@ public partial class MainWindow : Window
     private async Task ActivateAsync(Destination destination, bool allowLaunch = true)
     {
         if (_closed || !_state.Destinations.Contains(destination) || _requestedDestination == destination ||
-            (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination)))
+            (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination) && destination.SecondWindow is null))
             return;
 
         if (FrameResizeGrip.IsDragging)
@@ -215,13 +220,22 @@ public partial class MainWindow : Window
                     ShowEmptyDestination();
                 }
             }
-            else if (destination.IsWeb)
+            else if (destination.IsWeb && (allowLaunch || _webViews.ContainsKey(destination)))
                 await ActivateWebAsync(destination, version);
-            else
+            else if (!destination.IsWeb)
                 await ActivateAppAsync(destination, version, allowLaunch);
 
-            if (IsCurrentActivation(destination, version) && _active == destination && !destination.IsEmpty)
-                await FocusDestinationInputAsync(destination, version);
+            if (IsCurrentActivation(destination, version) && !destination.IsEmpty)
+            {
+                RestoreSecondWindowForTab(destination);
+                if (_active == destination)
+                {
+                    if (_secondAppHandle != IntPtr.Zero && !HasPrimaryWindow())
+                        BringDestinationToForeground(_secondAppHandle);
+                    else
+                        await FocusDestinationInputAsync(destination, version);
+                }
+            }
             if (IsCurrentActivation(destination, version))
                 RefreshRunningStates();
         }
@@ -237,7 +251,7 @@ public partial class MainWindow : Window
 
     private async Task ActivateWebAsync(Destination destination, int version)
     {
-        if (!TrySwitchAwayFromApp())
+        if (_active != destination && !TrySwitchAwayFromApp())
             return;
         _active = destination;
         UpdateDestinationSelection();
@@ -386,7 +400,7 @@ public partial class MainWindow : Window
             if (HasExecutableWindow(destination))
             {
                 if (allowLaunch)
-                    MessageBox.Show(this, "이 실행 파일의 창은 다른 탭에 연결되어 있습니다.",
+                    MessageBox.Show(this, "이 실행 파일의 열린 창은 이미 연결되어 있습니다.",
                         Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return null;
             }
@@ -573,10 +587,14 @@ public partial class MainWindow : Window
                 if (!_closed && TryGetDisplayedActiveApp(out IntPtr restored))
                     WindowFinder.KeepActiveAppInFront(restored, OwnHandle);
             }
+            if (!_closed)
+                KeepDisplayedAppsInFront();
             return;
         }
 
         _modalDialogOpen = true;
+        if (!_closed && TryGetDisplayedSecondApp(out IntPtr second))
+            WindowFinder.ParkBehind(second, OwnHandle, Topmost);
         if (_closed || !TryGetDisplayedActiveApp(out IntPtr active))
             return;
         if (WindowFinder.ParkBehind(active, OwnHandle, Topmost))
@@ -591,6 +609,9 @@ public partial class MainWindow : Window
     private void RedirectFrameRaiseBehindActive(IntPtr lParam)
     {
         IntPtr active = _activeAppHandle;
+        if (TryGetDisplayedSecondApp(out IntPtr second) &&
+            (!TryGetDisplayedActiveApp(out _) || WindowFinder.IsBehind(second, active)))
+            active = second;
         if (_closed || IsModalOpen || _syncingApp ||
             active == IntPtr.Zero || WindowState == WindowState.Minimized)
             return;
@@ -618,6 +639,8 @@ public partial class MainWindow : Window
 
     private bool SyncActiveAppWindow()
     {
+        if (_secondAppHandle != IntPtr.Zero)
+            return SyncDisplayedPair();
         IntPtr handle = _activeAppHandle;
         if (_syncingApp || _closed || handle == IntPtr.Zero || NativeMethods.IsIconic(OwnHandle) ||
             PresentationSource.FromVisual(FrameGrid) is null)
@@ -657,8 +680,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            SyncFrameContent();
             RestoreParkedApps();
+            SyncFrameWindowPositions();
+            KeepDisplayedAppsInFront();
         }
         IntPtr handle = _activeAppHandle;
         if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
@@ -717,9 +741,9 @@ public partial class MainWindow : Window
     private bool TrySwitchAwayFromApp()
     {
         // Give the frame focus before hiding the app that currently owns it.
-        if (_activeAppHandle != IntPtr.Zero && NativeMethods.GetForegroundWindow() == _activeAppHandle)
+        if (IsDisplayedAppHandle(NativeMethods.GetForegroundWindow()))
             BringDestinationToForeground(OwnHandle);
-        if (ParkActiveApp())
+        if (ParkSecondWindow() && ParkActiveApp())
             return true;
         MessageBox.Show(this, "현재 앱 창을 액자 뒤로 옮길 수 없습니다. 앱을 닫거나 창을 최소화한 뒤 다시 전환해 주세요.",
             Title, MessageBoxButton.OK, MessageBoxImage.Information);
@@ -837,11 +861,12 @@ public partial class MainWindow : Window
     }
 
     private void ShowEmptyDestination() =>
-        ShowPlaceholder("빈 탭입니다. 앱의 제목 표시줄을 여기로 끌어오거나 탭 메뉴에서 ‘내용 연결…’을 선택하세요.");
+        ShowPlaceholder("빈 탭입니다. 앱의 제목 표시줄을 여기에 놓아 첫 창을 추가하세요.");
 
     private void ReleaseDestinationContent(Destination destination)
     {
         EndDestinationUsage(destination);
+        ReleaseSecondWindow(destination);
         if (_requestedDestination == destination)
         {
             _activationVersion++;
@@ -878,6 +903,8 @@ public partial class MainWindow : Window
         Topmost = !Topmost;
         if (SyncActiveAppWindow())
             WindowFinder.SetStacking(_activeAppHandle, Topmost, raise: true);
+        if (TryGetDisplayedSecondApp(out IntPtr second))
+            WindowFinder.SetStacking(second, Topmost, raise: true);
         SyncFrameContent();
         ReparkParkedApps();
         _state.Topmost = Topmost;
@@ -905,6 +932,13 @@ public partial class MainWindow : Window
                 string.Equals(d.Kind, "layout", StringComparison.OrdinalIgnoreCase));
             foreach (Destination d in state.Destinations)
             {
+                if (d.SecondWindow is { } second)
+                {
+                    if (d.IsEmpty || second.IsEmpty || second.IsWeb || string.IsNullOrWhiteSpace(second.ExePath))
+                        d.SecondWindow = null;
+                    else
+                        second.SecondWindow = null;
+                }
                 if (d.IsEmpty)
                     continue;
                 if (d.Kind.Length == 0)

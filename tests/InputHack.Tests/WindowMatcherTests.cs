@@ -105,5 +105,17 @@ public sealed class WindowMatcherTests
         Assert.Empty(WindowMatcher.MatchUnbound([first, second], [window], []));
     }
 
+    [Fact]
+    public void MatchExactTitles_DoesNotReplaceAClosedSecondWindowWithAnUnrelatedSession()
+    {
+        var second = new Destination { ExePath = TerminalPath, WindowTitle = "registered companion" };
+        OpenWindow other = Window(1, "unrelated session");
+        OpenWindow exact = Window(2, "registered companion");
+
+        Assert.Empty(WindowMatcher.MatchExactTitles([second], [other], []));
+        Assert.Empty(WindowMatcher.MatchExactTitles([second], [other, exact], [exact.Handle]));
+        Assert.Equal(exact, WindowMatcher.MatchExactTitles([second], [other, exact], [])[second]);
+    }
+
     private static OpenWindow Window(int handle, string title) => new(new IntPtr(handle), title, TerminalPath, 42);
 }

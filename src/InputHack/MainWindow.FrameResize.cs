@@ -14,8 +14,7 @@ public partial class MainWindow
 
     private bool CanResizeFrame(Destination? destination) =>
         destination is { IsEmpty: false } && FrameGrid.ActualWidth > 0 && FrameGrid.ActualHeight > 0 &&
-        (destination.IsWeb ? _webViews.TryGetValue(destination, out var view) && GetWebCore(view) is not null
-            : TryGetDisplayedActiveApp(out _));
+        (TryGetDisplayedSecondApp(out _) ? !HasPrimaryWindow() : HasPrimaryWindow());
 
     private void UpdateFrameResizeGrip()
     {
@@ -93,7 +92,7 @@ public partial class MainWindow
 
     private FramePlacement ResizeDisplayedContent(FramePlacement candidate, FramePlacement previous)
     {
-        if (_active is { IsWeb: true } || !TryGetDisplayedActiveApp(out IntPtr handle))
+        if (!TryGetDisplayedSecondApp(out IntPtr handle) && !TryGetDisplayedActiveApp(out handle))
             return candidate;
         if (FitAppWindow(handle, FrameBoundsToScreen(GetPlacementBounds(candidate)), restore: false))
             return candidate;

@@ -11,16 +11,19 @@ namespace InputHack;
 public partial class MainWindow
 {
     private Destination? _viewedDestination;
+    private Destination? _viewedContent;
     private UsageSession? _viewingSession;
     private long _usageSampleAt = Stopwatch.GetTimestamp();
     private long _lastUsageSaveAttempt = Stopwatch.GetTimestamp();
     private bool _usageChanged;
 
-    private void SetViewedDestination(Destination? destination)
+    private void SetViewedDestination(Destination? destination, Destination? content = null)
     {
-        if (_viewedDestination == destination)
+        content ??= destination;
+        if (_viewedDestination == destination && _viewedContent == content)
             return;
         _viewedDestination = destination;
+        _viewedContent = content;
         _viewingSession = null;
     }
 
@@ -54,8 +57,8 @@ public partial class MainWindow
             {
                 DestinationId = destination.Id,
                 DestinationName = destination.DisplayName,
-                ContentId = destination.GetContentId(),
-                ContentName = destination.Name,
+                ContentId = _viewedContent?.GetContentId(),
+                ContentName = _viewedContent?.Name,
                 StartedAt = ended - elapsed,
             };
             _state.UsageLog.Add(_viewingSession);

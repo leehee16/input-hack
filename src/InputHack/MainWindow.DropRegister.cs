@@ -23,6 +23,7 @@ public partial class MainWindow
     {
         if (e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
         {
+            SetFileRegistrationHint(false);
             if (IsBottomGroupBackground(e))
                 TabTarget_DragOver(sender, e);
             return;
@@ -33,10 +34,14 @@ public partial class MainWindow
             ? files.Any(IsSupportedRegistrationFile)
             : ReadDroppedWebAddress(e.Data) is not null;
         e.Effects = supported ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
+        SetFileRegistrationHint(e.Effects == DragDropEffects.Copy);
     }
+
+    private void SidebarRegistration_DragLeave(object sender, DragEventArgs e) => SetFileRegistrationHint(false);
 
     private void SidebarRegistration_Drop(object sender, DragEventArgs e)
     {
+        SetFileRegistrationHint(false);
         if (e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
         {
             if (IsBottomGroupBackground(e))

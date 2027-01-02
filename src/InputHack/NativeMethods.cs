@@ -180,6 +180,7 @@ internal static class NativeMethods
     internal const int DWMWA_CLOAK = 13;
     internal const int WM_ENABLE = 0x000A;
     internal const int WM_CLOSE = 0x0010;
+    internal const int WM_CANCELMODE = 0x001F;
     internal const int WM_MOUSEACTIVATE = 0x0021;
     internal const int WM_WINDOWPOSCHANGING = 0x0046;
     internal const int WM_WINDOWPOSCHANGED = 0x0047;

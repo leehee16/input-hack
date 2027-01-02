@@ -12,9 +12,13 @@ public partial class MainWindow
     private IntPtr _windowMoveHook;
     private IntPtr _windowForegroundHook;
     private WindowDrag? _windowDrag;
+    private readonly DispatcherTimer _windowDropHintTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private bool _fileRegistrationHint;
+    private bool _windowRegistrationHint;
 
     private void InitializeExternalWindowEvents()
     {
+        _windowDropHintTimer.Tick += (_, _) => RefreshWindowDropHint();
         _windowEventCallback = OnExternalWindowEvent;
         const uint flags = NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS;
         _windowMoveHook = NativeMethods.SetWinEventHook(
@@ -33,7 +37,7 @@ public partial class MainWindow
             NativeMethods.UnhookWinEvent(_windowForegroundHook);
         _windowMoveHook = IntPtr.Zero;
         _windowForegroundHook = IntPtr.Zero;
-        _windowDrag = null;
+        ClearWindowDrag();
     }
 
     private void OnExternalWindowEvent(IntPtr hook, uint eventType, IntPtr window, int objectId,
@@ -56,9 +60,17 @@ public partial class MainWindow
         if (hook != _windowMoveHook)
             return;
 
+        if (IsDisplayedAppHandle(window) && TryGetDisplayedSecondApp(out _) && HasPrimaryWindow())
+        {
+            if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
+                NativeMethods.PostMessage(window, NativeMethods.WM_CANCELMODE, IntPtr.Zero, IntPtr.Zero);
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, SyncFrameWindowPositions);
+            return;
+        }
+
         if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
         {
-            _windowDrag = null;
+            ClearWindowDrag();
             if (_closed || _applyingUpdate || IsModalOpen || WindowState == WindowState.Minimized ||
                 _managedApps.ContainsKey(window))
                 return;
@@ -72,12 +84,13 @@ public partial class MainWindow
 
             _windowDrag = new WindowDrag(window, processId, bounds, cursor,
                 NativeMethods.GetDpiForWindow(window), NativeMethods.IsZoomed(window));
+            _windowDropHintTimer.Start();
             return;
         }
 
         if (_windowDrag is not { } drag || drag.Handle != window)
             return;
-        _windowDrag = null;
+        ClearWindowDrag();
         if (NativeMethods.GetWindowThreadProcessId(window, out uint currentProcess) == 0 ||
             currentProcess != drag.ProcessId || !NativeMethods.GetCursorPos(out var drop) ||
             !NativeMethods.GetWindowRect(window, out var finalBounds) || !WasWindowMoved(drag, finalBounds, drop))
@@ -91,7 +104,7 @@ public partial class MainWindow
     {
         bool restoreHost = WindowState == WindowState.Minimized;
         if (_closed || _applyingUpdate || IsModalOpen || _syncingApp || _draggedDestination is not null ||
-            _requestedDestination is not null || (handle == _activeAppHandle && !restoreHost) ||
+            _requestedDestination is not null || (IsDisplayedAppHandle(handle) && !restoreHost) ||
             !_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
             return false;
 
@@ -100,8 +113,69 @@ public partial class MainWindow
             _parkedMinimizedWithHost.Remove(handle);
             WindowState = WindowState.Normal;
         }
-        _ = ActivateAsync(app.Destination, allowLaunch: false);
+        Destination? tab = _state.Destinations.FirstOrDefault(candidate =>
+            candidate == app.Destination || candidate.SecondWindow == app.Destination);
+        if (tab is null)
+            return false;
+        _ = ActivateFromExternalWindowAsync(tab, handle);
         return true;
+    }
+
+    private async Task ActivateFromExternalWindowAsync(Destination tab, IntPtr handle)
+    {
+        await ActivateAsync(tab, allowLaunch: false);
+        if (_active == tab && _secondAppHandle == handle)
+            BringDestinationToForeground(handle);
+    }
+
+    private void SetFileRegistrationHint(bool visible)
+    {
+        _fileRegistrationHint = visible;
+        UpdateSidebarRegistrationHint();
+    }
+
+    private void UpdateSidebarRegistrationHint() =>
+        SidebarRegistrationHint.Visibility = _fileRegistrationHint || _windowRegistrationHint
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ClearWindowDrag()
+    {
+        _windowDrag = null;
+        _windowDropHintTimer.Stop();
+        _windowRegistrationHint = false;
+        UpdateSidebarRegistrationHint();
+        FrameWindowDropPopup.IsOpen = false;
+    }
+
+    private void RefreshWindowDropHint()
+    {
+        if (_windowDrag is not { } drag || !NativeMethods.IsWindow(drag.Handle))
+        {
+            ClearWindowDrag();
+            return;
+        }
+        int button = NativeMethods.GetSystemMetrics(NativeMethods.SM_SWAPBUTTON) == 0
+            ? NativeMethods.VK_LBUTTON : NativeMethods.VK_RBUTTON;
+        // MOVEEND may still be queued when the mouse button is released.
+        bool dragging = NativeMethods.GetAsyncKeyState(button) < 0 && !_closed && !IsModalOpen &&
+            WindowState != WindowState.Minimized && PresentationSource.FromVisual(SidebarPanel) is not null;
+        if (!dragging)
+            _windowDropHintTimer.Stop();
+        Point? position = dragging && NativeMethods.GetCursorPos(out var cursor) &&
+            NativeMethods.GetWindowRect(drag.Handle, out var bounds) && WasWindowMoved(drag, bounds, cursor)
+            ? new Point(cursor.X, cursor.Y) : null;
+        UpdateWindowDropHints(position, drag.Handle);
+    }
+
+    private void UpdateWindowDropHints(Point? position, IntPtr handle)
+    {
+        _windowRegistrationHint = position is { } point && ContainsDropPoint(SidebarPanel, point);
+        UpdateSidebarRegistrationHint();
+        bool showFrameHint = position is { } framePoint && CanAcceptFrameWindowDrop(handle) &&
+            ContainsDropPoint(FrameLayoutRoot, framePoint);
+        if (showFrameHint)
+            FrameWindowDropPopup.HorizontalOffset = Math.Max(0, (FrameLayoutRoot.ActualWidth - 124) / 2);
+        FrameWindowDropPopup.IsOpen = showFrameHint;
     }
 
     private static bool WasWindowMoved(WindowDrag drag, NativeMethods.RECT bounds, NativeMethods.POINT drop)
@@ -127,8 +201,9 @@ public partial class MainWindow
             return;
 
         var screenPoint = new Point(cursor.X, cursor.Y);
-        bool overFrame = ContainsDropPoint(FrameLayoutRoot, screenPoint);
-        if (!overFrame && !ContainsDropPoint(SidebarPanel, screenPoint))
+        bool overSidebar = ContainsDropPoint(SidebarPanel, screenPoint);
+        bool overFrame = ContainsDropPoint(FrameLayoutRoot, screenPoint) && CanAcceptFrameWindowDrop(drag.Handle);
+        if (!overSidebar && !overFrame)
             return;
 
         OpenWindow? window = WindowFinder.ListOpenWindows(OwnHandle)
@@ -137,10 +212,21 @@ public partial class MainWindow
             return;
 
         PruneAppBindings();
+        if (overFrame && _active is { IsEmpty: false } splitTab)
+        {
+            TryAddSecondWindow(splitTab, window);
+            return;
+        }
         Destination? existing = _appBindings.FirstOrDefault(binding => binding.Value.Handle == window.Handle).Key;
         if (existing is not null)
         {
-            await ActivateAsync(existing, allowLaunch: false);
+            if (overSidebar)
+            {
+                Destination? tab = _state.Destinations.FirstOrDefault(candidate =>
+                    candidate == existing || candidate.SecondWindow == existing);
+                if (tab is not null)
+                    await ActivateFromExternalWindowAsync(tab, window.Handle);
+            }
             return;
         }
 
@@ -161,6 +247,10 @@ public partial class MainWindow
         }
         await ActivateAsync(target, allowLaunch: false);
     }
+
+    private bool CanAcceptFrameWindowDrop(IntPtr handle) =>
+        _requestedDestination is null && _active is { SecondWindow: null } &&
+        !_appBindings.Values.Any(window => window.Handle == handle);
 
     private static bool ContainsDropPoint(FrameworkElement element, Point screenPoint) =>
         new Rect(new Size(element.ActualWidth, element.ActualHeight)).Contains(element.PointFromScreen(screenPoint));
