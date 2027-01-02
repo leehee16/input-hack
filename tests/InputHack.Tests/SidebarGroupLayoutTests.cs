@@ -42,4 +42,49 @@ public sealed class SidebarGroupLayoutTests
         Assert.Equal(-1, SidebarGroupLayout.SeparatorIndex([excluded]));
         Assert.Equal(-1, SidebarGroupLayout.SeparatorIndex([]));
     }
+
+    [Fact]
+    public void Move_BetweenGroupsUsesTargetSideAndUpdatesShortcutMembership()
+    {
+        var moving = new Destination { Name = "Moving" };
+        var upper = new Destination { Name = "Upper" };
+        var lower = new Destination { Name = "Lower", InCycle = false };
+        var items = new List<Destination> { moving, upper, lower };
+
+        Assert.True(SidebarGroupLayout.Move(items, moving, lower.InCycle, lower, after: true));
+        Assert.False(moving.InCycle);
+        Assert.Equal([upper, lower, moving], SidebarGroupLayout.Order(items));
+
+        Assert.True(SidebarGroupLayout.Move(items, moving, upper.InCycle, upper, after: false));
+        Assert.True(moving.InCycle);
+        Assert.Equal([moving, upper, lower], SidebarGroupLayout.Order(items));
+    }
+
+    [Fact]
+    public void Move_ToEmptyGroupUpdatesMembershipEvenWhenUnderlyingIndexStaysTheSame()
+    {
+        var only = new Destination();
+        var items = new List<Destination> { only };
+
+        Assert.True(SidebarGroupLayout.Move(items, only, inCycle: false, anchor: null, after: true));
+        Assert.False(only.InCycle);
+        Assert.Single(items);
+
+        Assert.True(SidebarGroupLayout.Move(items, only, inCycle: true, anchor: null, after: true));
+        Assert.True(only.InCycle);
+        Assert.Single(items);
+    }
+
+    [Fact]
+    public void Move_WithinGroupReordersWithoutChangingMembership()
+    {
+        var first = new Destination { InCycle = false };
+        var second = new Destination { InCycle = false };
+        var items = new List<Destination> { first, second };
+
+        Assert.True(SidebarGroupLayout.Move(items, first, inCycle: false, second, after: true));
+        Assert.Equal([second, first], items);
+        Assert.All(items, item => Assert.False(item.InCycle));
+        Assert.False(SidebarGroupLayout.Move(items, first, inCycle: false, second, after: true));
+    }
 }

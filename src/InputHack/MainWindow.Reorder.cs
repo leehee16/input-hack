@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace InputHack;
 
@@ -9,6 +10,7 @@ public partial class MainWindow
     private const string DestinationDragFormat = "InputHack.Destination";
     private Point _destinationDragStart;
     private Destination? _draggedDestination;
+    private bool _openDraggedDestination;
 
     public static readonly DependencyProperty DropEdgeProperty = DependencyProperty.RegisterAttached(
         "DropEdge", typeof(string), typeof(MainWindow), new PropertyMetadata("None"));
@@ -33,24 +35,35 @@ public partial class MainWindow
 
             e.Handled = true;
             _draggedDestination = destination;
+            _openDraggedDestination = false;
             button.ReleaseMouseCapture();
             try
             {
+                IncludedGroupDropZone.Visibility = IncludedDestinationsGrid.Children.Count == 0
+                    ? Visibility.Visible : Visibility.Collapsed;
+                ExcludedGroupDropZone.Visibility = ExcludedDestinationsGrid.Children.Count == 0
+                    ? Visibility.Visible : Visibility.Collapsed;
+                FrameDropPopup.IsOpen = true;
                 DragDrop.DoDragDrop(button, new DataObject(DestinationDragFormat, true), DragDropEffects.Move);
             }
             finally
             {
+                FrameDropPopup.IsOpen = false;
+                IncludedGroupDropZone.Visibility = Visibility.Collapsed;
+                ExcludedGroupDropZone.Visibility = Visibility.Collapsed;
                 _draggedDestination = null;
                 foreach (Button row in _sidebarRows.Values)
                     SetDropEdge(row, "None");
             }
+            if (_openDraggedDestination)
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(async () => await ActivateAsync(destination)));
         };
         button.DragOver += (_, e) =>
         {
             if (!e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false))
                 return;
             bool canMove = _draggedDestination is { } source && button.Tag is Destination target &&
-                CanReorder(source, target);
+                source != target;
             e.Effects = canMove ? DragDropEffects.Move : DragDropEffects.None;
             SetDropEdge(button, canMove ? IsAfterCell(button, e) ? "Right" : "Left" : "None");
             e.Handled = true;
@@ -63,7 +76,7 @@ public partial class MainWindow
             e.Effects = DragDropEffects.None;
             e.Handled = true;
             if (_draggedDestination is { } source && button.Tag is Destination target &&
-                MoveDestination(source, target, IsAfterCell(button, e)))
+                MoveDestination(source, target.InCycle, target, IsAfterCell(button, e)))
                 e.Effects = DragDropEffects.Move;
         };
     }
@@ -71,30 +84,36 @@ public partial class MainWindow
     private static bool IsAfterCell(Button button, DragEventArgs e) =>
         e.GetPosition(button).X >= button.ActualWidth / 2;
 
-    private bool MoveDestination(Destination source, Destination target, bool after)
+    private void TabTarget_DragOver(object sender, DragEventArgs e)
     {
-        if (!CanReorder(source, target))
-            return false;
+        e.Effects = IsDestinationDrag(e) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
 
-        var destinations = _state.Destinations;
-        int from = destinations.IndexOf(source);
-        int targetIndex = destinations.IndexOf(target);
-        if (from < 0 || targetIndex < 0)
-            return false;
+    private void EmptyGroup_Drop(object sender, DragEventArgs e)
+    {
+        bool moved = IsDestinationDrag(e) && _draggedDestination is { } source &&
+            MoveDestination(source, inCycle: sender == IncludedGroupDropZone, anchor: null, after: true);
+        e.Effects = moved ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
 
-        int to = targetIndex + (after ? 1 : 0);
-        if (from < to)
-            to--;
-        if (from == to)
-            return false;
+    private void FrameTab_Drop(object sender, DragEventArgs e)
+    {
+        _openDraggedDestination = IsDestinationDrag(e);
+        e.Effects = _openDraggedDestination ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
 
-        destinations.RemoveAt(from);
-        destinations.Insert(to, source);
+    private bool IsDestinationDrag(DragEventArgs e) =>
+        _draggedDestination is not null && e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
+
+    private bool MoveDestination(Destination source, bool inCycle, Destination? anchor, bool after)
+    {
+        if (!SidebarGroupLayout.Move(_state.Destinations, source, inCycle, anchor, after))
+            return false;
         SaveState();
         RebuildIcons();
         return true;
     }
-
-    private static bool CanReorder(Destination source, Destination target) =>
-        !ReferenceEquals(source, target) && source.InCycle == target.InCycle;
 }

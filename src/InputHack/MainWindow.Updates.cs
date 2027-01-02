@@ -263,7 +263,7 @@ public partial class MainWindow
         foreach ((Destination destination, WebView2 view) in _webViews.ToArray())
             DisposeWebView(destination, view);
         DisposeDestinationShortcuts();
-        DisposeWindowDrop();
+        DisposeExternalWindowEvents();
         // WebView2 자식 프로세스와 열린 파일 핸들이 빠지기를 잠시 기다린다.
         await Task.Delay(500);
     }

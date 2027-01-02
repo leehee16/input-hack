@@ -165,6 +165,7 @@ internal static class NativeMethods
     internal static extern bool DestroyIcon(IntPtr hIcon);
 
     internal const int GWL_EXSTYLE = -20;
+    internal const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
     internal const uint EVENT_SYSTEM_MOVESIZESTART = 0x000A;
     internal const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
     internal const uint WINEVENT_OUTOFCONTEXT = 0;
@@ -200,7 +201,6 @@ internal static class NativeMethods
         public uint flags;
     }
     internal const uint GW_HWNDPREV = 3;
-    internal const int SW_HIDE = 0;
     internal const int SW_SHOWNOACTIVATE = 4;
     internal const int SW_SHOWMINNOACTIVE = 7;
     internal const int SW_RESTORE = 9;

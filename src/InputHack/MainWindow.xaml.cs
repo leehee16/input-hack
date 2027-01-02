@@ -14,7 +14,7 @@ namespace InputHack;
 
 public partial class MainWindow : Window
 {
-    private const string NoDestinationMessage = "왼쪽 탭을 열거나 앱의 제목 표시줄을 여기로 끌어오세요";
+    private const string NoDestinationMessage = "왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요";
     private static readonly string StateDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InputHack");
     private static readonly string StatePath = Path.Combine(StateDir, "destinations.json");
@@ -37,8 +37,8 @@ public partial class MainWindow : Window
     private bool _closed;
     private bool _syncingApp;
     private bool _appMinimizedWithHost;
-    /// <summary>액자 최소화로 잠시 SW_HIDE한, 뒤에 가려 둔 앱 창들. 액자를 복원하면 다시 액자 뒤로 돌려놓는다.</summary>
-    private readonly HashSet<IntPtr> _parkedHiddenWithHost = new();
+    /// <summary>액자와 함께 최소화한 앱 창들. 액자를 복원하면 다시 액자 뒤에 둔다.</summary>
+    private readonly HashSet<IntPtr> _parkedMinimizedWithHost = new();
     /// <summary>액자가 비활성화(WM_ENABLE FALSE)되어 같은 스레드의 모달 대화상자가 열려 있는 동안.</summary>
     private bool _modalDialogOpen;
     /// <summary>모달 대화상자 때문에 액자에 표시 중인 앱 창을 액자 바로 뒤로 잠시 내려 두었는지.</summary>
@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         {
             HwndSource.FromHwnd(OwnHandle).AddHook(WindowMessage);
             InitializeDestinationShortcuts();
-            InitializeWindowDrop();
+            InitializeExternalWindowEvents();
         };
         FrameGrid.SizeChanged += (_, _) => SyncFrameWindowPositions();
         DpiChanged += (_, _) =>
@@ -114,7 +114,7 @@ public partial class MainWindow : Window
             _updateLifetime.Cancel();
             _updateTimer.Stop();
             DisposeDestinationShortcuts();
-            DisposeWindowDrop();
+            DisposeExternalWindowEvents();
             _pollTimer.Stop();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
@@ -187,7 +187,7 @@ public partial class MainWindow : Window
 
     private async Task ActivateAsync(Destination destination, bool allowLaunch = true)
     {
-        if (!_state.Destinations.Contains(destination) || _requestedDestination == destination ||
+        if (_closed || !_state.Destinations.Contains(destination) || _requestedDestination == destination ||
             (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination)))
             return;
 
@@ -466,7 +466,7 @@ public partial class MainWindow : Window
         try
         {
             _activeAppHandle = handle;
-            _parkedHiddenWithHost.Remove(handle);
+            _parkedMinimizedWithHost.Remove(handle);
             SyncFrameContent();
             if (switchingWindow)
             {
@@ -646,12 +646,12 @@ public partial class MainWindow : Window
     {
         if (WindowState == WindowState.Minimized)
         {
-            HideParkedApps();
+            MinimizeParkedApps();
         }
         else
         {
             SyncFrameContent();
-            ShowParkedApps();
+            RestoreParkedApps();
         }
         IntPtr handle = _activeAppHandle;
         if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
@@ -678,18 +678,9 @@ public partial class MainWindow : Window
     {
         string? name = _active?.DisplayName;
         IntPtr handle = _activeAppHandle;
-        if (!ParkActiveApp())
-        {
-            _activeAppHandle = IntPtr.Zero;
-            RestoreApp(handle);
-        }
-        else if (handle != IntPtr.Zero && _managedApps.TryGetValue(handle, out ManagedApp? failed) &&
-                 IsSameWindow(handle, failed) && NativeMethods.IsWindowVisible(handle) &&
-                 !NativeMethods.IsIconic(handle))
-        {
-            // 액자에 맞지 않는(액자보다 큰) 창은 뒤에 두어도 가장자리가 드러나므로 맞출 수 있을 때까지 숨긴다.
-            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
-        }
+        _activeAppHandle = IntPtr.Zero;
+        _appMinimizedWithHost = false;
+        RestoreApp(handle);
         _active = null;
         UpdateDestinationSelection();
         ShowPlaceholder($"'{name}' 창이 액자 크기에 맞지 않습니다.\n액자를 넓힌 뒤 아이콘을 다시 눌러 주세요.");
@@ -742,7 +733,7 @@ public partial class MainWindow : Window
             return true;
         }
         _appMinimizedWithHost = false;
-        _parkedHiddenWithHost.Remove(handle);
+        _parkedMinimizedWithHost.Remove(handle);
         return WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
     }
 
@@ -750,7 +741,7 @@ public partial class MainWindow : Window
     {
         _appFits.Remove(handle);
         ForgetAppInput(handle);
-        _parkedHiddenWithHost.Remove(handle);
+        _parkedMinimizedWithHost.Remove(handle);
         if (!_managedApps.Remove(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
             return;
         WindowFinder.SetStacking(handle, app.OriginalTopmost, raise: false);

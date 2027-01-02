@@ -237,6 +237,16 @@
                 <Button DockPanel.Dock="Bottom" Content="＋ 등록" Margin="0,7,0,0"
                         Style="{StaticResource ChromeButtonStyle}" Click="Register_Click"
                         Background="{StaticResource AccentSurfaceBrush}" Foreground="#EAEAEA"/>
+                <Border x:Name="IncludedGroupDropZone" DockPanel.Dock="Top" Visibility="Collapsed"
+                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                        Background="{StaticResource AccentSurfaceBrush}" Margin="0,0,0,6" Padding="8,7">
+                    <TextBlock Text="위쪽에 놓기" HorizontalAlignment="Center"/>
+                </Border>
+                <Border x:Name="ExcludedGroupDropZone" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                        AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                        Background="{StaticResource AccentSurfaceBrush}" Margin="0,6,0,0" Padding="8,7">
+                    <TextBlock Text="아래쪽에 놓기" HorizontalAlignment="Center"/>
+                </Border>
                 <ScrollViewer x:Name="SidebarScrollViewer" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
                               Background="Transparent" Focusable="True"
@@ -261,16 +271,27 @@
 
         <Border Grid.Row="1" Grid.Column="2" Margin="8,8,8,16"
                 Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
-            <Grid x:Name="FrameGrid" ClipToBounds="True">
+            <Grid x:Name="FrameGrid" ClipToBounds="True" Background="Transparent"
+                  AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
                 <Canvas x:Name="FrameSurface">
                     <Border x:Name="FrameMessage">
                         <TextBlock x:Name="FramePlaceholder"
-                                   Text="왼쪽 탭을 열거나 앱의 제목 표시줄을 여기로 끌어오세요"
+                                   Text="왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요"
                                    Foreground="{StaticResource MutedTextBrush}" FontSize="14"
                                    TextAlignment="Center" TextWrapping="Wrap" Margin="12"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                 </Canvas>
+                <Popup x:Name="FrameDropPopup" Placement="Relative" PlacementTarget="{Binding ElementName=FrameGrid}"
+                       StaysOpen="True" Focusable="False">
+                    <Border Width="{Binding ActualWidth, ElementName=FrameGrid}"
+                            Height="{Binding ActualHeight, ElementName=FrameGrid}"
+                            Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentBrush}"
+                            BorderThickness="2" AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
+                        <TextBlock Text="여기에 놓아 탭 열기" FontSize="14" Foreground="#F1F1F1"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </Popup>
             </Grid>
         </Border>
     </Grid>

@@ -10,37 +10,59 @@ public partial class MainWindow
     private sealed record WindowDrag(IntPtr Handle, uint ProcessId, NativeMethods.RECT Bounds,
         NativeMethods.POINT Cursor, uint Dpi, bool Maximized);
 
-    private NativeMethods.WinEventProc? _windowMoveCallback;
+    private NativeMethods.WinEventProc? _windowEventCallback;
     private IntPtr _windowMoveHook;
+    private IntPtr _windowForegroundHook;
     private WindowDrag? _windowDrag;
 
-    private void InitializeWindowDrop()
+    private void InitializeExternalWindowEvents()
     {
-        _windowMoveCallback = OnWindowMoveEvent;
+        _windowEventCallback = OnExternalWindowEvent;
+        const uint flags = NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS;
         _windowMoveHook = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_SYSTEM_MOVESIZESTART, NativeMethods.EVENT_SYSTEM_MOVESIZEEND,
-            IntPtr.Zero, _windowMoveCallback, 0, 0,
-            NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+            IntPtr.Zero, _windowEventCallback, 0, 0, flags);
+        _windowForegroundHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_FOREGROUND, NativeMethods.EVENT_SYSTEM_FOREGROUND,
+            IntPtr.Zero, _windowEventCallback, 0, 0, flags);
     }
 
-    private void DisposeWindowDrop()
+    private void DisposeExternalWindowEvents()
     {
         if (_windowMoveHook != IntPtr.Zero)
             NativeMethods.UnhookWinEvent(_windowMoveHook);
+        if (_windowForegroundHook != IntPtr.Zero)
+            NativeMethods.UnhookWinEvent(_windowForegroundHook);
         _windowMoveHook = IntPtr.Zero;
+        _windowForegroundHook = IntPtr.Zero;
         _windowDrag = null;
     }
 
-    private void OnWindowMoveEvent(IntPtr hook, uint eventType, IntPtr window, int objectId,
+    private void OnExternalWindowEvent(IntPtr hook, uint eventType, IntPtr window, int objectId,
         int childId, uint eventThread, uint eventTime)
     {
-        if (hook != _windowMoveHook || window == IntPtr.Zero || objectId != 0 || childId != 0)
+        if (window == IntPtr.Zero || objectId != 0 || childId != 0)
+            return;
+        if (eventType == NativeMethods.EVENT_SYSTEM_FOREGROUND && hook == _windowForegroundHook)
+        {
+            if (_managedApps.ContainsKey(window))
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    if (NativeMethods.GetForegroundWindow() == window)
+                        FollowManagedAppForeground(window);
+                });
+            }
+            return;
+        }
+        if (hook != _windowMoveHook)
             return;
 
         if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
         {
             _windowDrag = null;
-            if (_closed || IsModalOpen || WindowState == WindowState.Minimized || _managedApps.ContainsKey(window))
+            if (_closed || _applyingUpdate || IsModalOpen || WindowState == WindowState.Minimized ||
+                _managedApps.ContainsKey(window))
                 return;
 
             int button = NativeMethods.GetSystemMetrics(NativeMethods.SM_SWAPBUTTON) == 0
@@ -67,6 +89,23 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(async () => await AcceptWindowDropAsync(drag, drop)));
     }
 
+    private bool FollowManagedAppForeground(IntPtr handle)
+    {
+        bool restoreHost = WindowState == WindowState.Minimized;
+        if (_closed || _applyingUpdate || IsModalOpen || _syncingApp || _draggedDestination is not null ||
+            _requestedDestination is not null || (handle == _activeAppHandle && !restoreHost) ||
+            !_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
+            return false;
+
+        if (restoreHost)
+        {
+            _parkedMinimizedWithHost.Remove(handle);
+            WindowState = WindowState.Normal;
+        }
+        _ = ActivateAsync(app.Destination, allowLaunch: false);
+        return true;
+    }
+
     private static bool WasWindowMoved(WindowDrag drag, NativeMethods.RECT bounds, NativeMethods.POINT drop)
     {
         if (drag.Bounds.Left == bounds.Left && drag.Bounds.Top == bounds.Top)
@@ -85,7 +124,7 @@ public partial class MainWindow
 
     private async Task AcceptWindowDropAsync(WindowDrag drag, NativeMethods.POINT cursor)
     {
-        if (_closed || IsModalOpen || WindowState == WindowState.Minimized ||
+        if (_closed || _applyingUpdate || IsModalOpen || WindowState == WindowState.Minimized ||
             _windowMoveHook == IntPtr.Zero || PresentationSource.FromVisual(FrameGrid) is null)
             return;
 

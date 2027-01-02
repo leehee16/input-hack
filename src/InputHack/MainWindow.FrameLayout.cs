@@ -100,26 +100,8 @@ public partial class MainWindow
         return app;
     }
 
-    /// <summary>
-    /// 보고 있지 않은 하단 앱 창을 정리한다. 기본은 숨기지 않고 액자 바로 뒤로 내려 가리다(z-order).
-    /// 액자가 최소화됐거나(forceHide) 액자에 맞지 않을 때는 액자가 덮지 못하므로 SW_HIDE한다.
-    /// </summary>
-    private void HideCompanion(IntPtr handle, bool forceHide = false)
-    {
-        if (handle == _activeAppHandle || !_managedApps.TryGetValue(handle, out ManagedApp? app) ||
-            !IsSameWindow(handle, app))
-            return;
-        if (forceHide || WindowState == WindowState.Minimized)
-        {
-            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
-            return;
-        }
-        _parkedHiddenWithHost.Remove(handle);
-        WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
-    }
-
-    /// <summary>액자 최소화 직전: 액자 뒤에 가려 두었던 앱 창들은 액자가 덮지 못하므로 잠시 숨긴다.</summary>
-    private void HideParkedApps()
+    /// <summary>액자가 최소화되면 뒤에 가려 둔 앱도 최소화하여 작업 표시줄에서 다시 선택할 수 있게 한다.</summary>
+    private void MinimizeParkedApps()
     {
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
@@ -127,22 +109,23 @@ public partial class MainWindow
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
                 continue;
-            NativeMethods.ShowWindow(handle, NativeMethods.SW_HIDE);
-            _parkedHiddenWithHost.Add(handle);
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_SHOWMINNOACTIVE);
+            if (NativeMethods.IsIconic(handle))
+                _parkedMinimizedWithHost.Add(handle);
         }
     }
 
-    /// <summary>액자 복원: 최소화 때 숨겼던 앱 창을 다시 액자 바로 뒤로 돌려놓는다.</summary>
-    private void ShowParkedApps()
+    /// <summary>액자와 함께 최소화했던 앱 창만 액자 뒤로 복원한다.</summary>
+    private void RestoreParkedApps()
     {
-        foreach (IntPtr handle in _parkedHiddenWithHost.ToArray())
+        foreach (IntPtr handle in _parkedMinimizedWithHost.ToArray())
         {
-            _parkedHiddenWithHost.Remove(handle);
-            if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app) ||
-                NativeMethods.IsIconic(handle))
+            _parkedMinimizedWithHost.Remove(handle);
+            if (!_managedApps.TryGetValue(handle, out ManagedApp? app) || !IsSameWindow(handle, app))
                 continue;
             WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
-            NativeMethods.ShowWindow(handle, NativeMethods.SW_SHOWNOACTIVATE);
+            if (NativeMethods.IsIconic(handle))
+                NativeMethods.ShowWindow(handle, NativeMethods.SW_SHOWNOACTIVATE);
         }
     }
 
@@ -157,7 +140,7 @@ public partial class MainWindow
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
                 continue;
-            HideCompanion(handle);
+            WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
         }
     }
 
@@ -177,26 +160,25 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// 1초 확인 때마다: 가려 둔 앱 창이 스스로 앞으로 올라오면 다시 액자 뒤로 내리고,
+    /// 포커스를 받은 앱의 탭을 선택하고, 포커스 없이 위로 올라온 앱 창은 다시 액자 뒤로 내린다.
     /// 보고 있는 앱 창이 뒤로 밀렸으면 액자 앞으로 다시 올린다.
     /// </summary>
     private void EnforceParkedApps()
     {
-        if (_closed || _syncingApp || _syncingFrameContent || WindowState == WindowState.Minimized)
+        if (_closed || _syncingApp || _syncingFrameContent || IsModalOpen)
             return;
-        if (IsModalOpen)
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+        if (FollowManagedAppForeground(foreground) || WindowState == WindowState.Minimized)
             return;
         foreach ((IntPtr handle, ManagedApp app) in _managedApps.ToArray())
         {
-            if (handle == _activeAppHandle || !IsSameWindow(handle, app))
+            if (handle == _activeAppHandle || handle == foreground || !IsSameWindow(handle, app))
                 continue;
             if (!NativeMethods.IsWindowVisible(handle) || NativeMethods.IsIconic(handle))
                 continue;
             if (WindowFinder.IsBehind(handle, OwnHandle))
                 continue;
             WindowFinder.ParkBehind(handle, OwnHandle, Topmost);
-            if (NativeMethods.GetForegroundWindow() == handle)
-                BringDestinationToForeground(_activeAppHandle != IntPtr.Zero ? _activeAppHandle : OwnHandle);
         }
         // 활성 앱 창이 액자 뒤로 밀렸으면 앱 창을 HWND_TOPMOST로 올리는 대신 액자를 앱 창 바로 뒤로 내린다
         // (Topmost 상태에서 열린 우클릭 메뉴 팝업을 앱 창이 덮지 않게).

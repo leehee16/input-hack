@@ -28,4 +28,24 @@ public static class SidebarGroupLayout
         }
         return -1;
     }
+
+    internal static bool Move(List<Destination> destinations, Destination source, bool inCycle,
+        Destination? anchor, bool after)
+    {
+        int from = destinations.IndexOf(source);
+        int anchorIndex = anchor is null ? -1 : destinations.IndexOf(anchor);
+        if (from < 0 || (anchor is not null && (anchorIndex < 0 || source == anchor || anchor.InCycle != inCycle)))
+            return false;
+
+        int to = anchor is null ? destinations.Count : anchorIndex + (after ? 1 : 0);
+        if (from < to)
+            to--;
+        if (from == to && source.InCycle == inCycle)
+            return false;
+
+        destinations.RemoveAt(from);
+        source.InCycle = inCycle;
+        destinations.Insert(to, source);
+        return true;
+    }
 }
