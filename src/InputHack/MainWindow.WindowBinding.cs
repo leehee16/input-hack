@@ -136,6 +136,8 @@ public partial class MainWindow
         destination.Name = window.Title;
         destination.WindowTitle = window.Title;
         destination.TitleKey = window.Title;
+        if (destination.GetPreviewSource() is null)
+            destination.Preview = null;
         _appBindings[destination] = window;
         SaveState();
         RebuildIcons();

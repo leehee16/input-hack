@@ -206,6 +206,8 @@ public partial class MainWindow
         if (_active == tab)
             _secondAppHandle = IntPtr.Zero;
         tab.SecondWindow = null;
+        if (tab.Preview?.SourceId == second.Id)
+            tab.Preview = null;
         _appBindings.Remove(second);
         foreach (IntPtr handle in _managedApps.Where(pair => pair.Value.Destination == second)
                      .Select(pair => pair.Key).ToArray())

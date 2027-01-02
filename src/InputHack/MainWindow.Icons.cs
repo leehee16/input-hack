@@ -327,6 +327,7 @@ public partial class MainWindow
         }
         menu.Items.Add(groups);
         AddWebEventAlertsMenuItem(menu, destination);
+        AddWindowPreviewMenu(menu, destination);
         if (!destination.IsWeb && !destination.IsEmpty)
         {
             var reconnect = new MenuItem { Header = "창 다시 연결…" };

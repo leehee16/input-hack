@@ -246,6 +246,7 @@ public partial class MainWindow
         SaveState();
         _pollTimer.Stop();
         _updateTimer.Stop();
+        RefreshSidebarWindowPreviews();
         // Update.exe와 그 자식 프로세스가 설치 폴더를 작업 디렉터리로 물려받지 않게 먼저 옮긴다.
         try
         {

@@ -85,8 +85,12 @@ public partial class MainWindow : Window
         {
             _appFits.Clear();
             Dispatcher.InvokeAsync(SyncFrameWindowPositions, DispatcherPriority.Loaded);
+            QueueSidebarWindowPreviewRefresh();
         };
         StateChanged += (_, _) => SyncHostWindowState();
+        StateChanged += (_, _) => QueueSidebarWindowPreviewRefresh();
+        SidebarScrollViewer.SizeChanged += (_, _) => QueueSidebarWindowPreviewRefresh();
+        SidebarScrollViewer.ScrollChanged += (_, _) => QueueSidebarWindowPreviewRefresh();
         Activated += (_, _) =>
         {
             // 우클릭 등으로 액자가 활성화될 때 활성 앱 창을 위로 올리는 대신 액자를 앱 창 바로 뒤로 내린다.
@@ -119,6 +123,7 @@ public partial class MainWindow : Window
             DisposeDestinationShortcuts();
             DisposeExternalWindowEvents();
             _pollTimer.Stop();
+            ClearSidebarWindowPreviews();
             foreach (IntPtr handle in _managedApps.Keys.ToArray())
                 RestoreApp(handle);
         };
@@ -130,6 +135,7 @@ public partial class MainWindow : Window
 
     private void RebuildIcons()
     {
+        ClearSidebarWindowPreviews();
         IncludedDestinationsGrid.Children.Clear();
         ExcludedDestinationsGrid.Children.Clear();
         BottomDestinationsGrid.Children.Clear();
@@ -190,6 +196,7 @@ public partial class MainWindow : Window
         SetViewedDestination(viewed, viewed == _active && _secondAppHandle != IntPtr.Zero &&
             NativeMethods.GetForegroundWindow() == _secondAppHandle ? viewed?.SecondWindow : viewed);
         SyncFrameContent();
+        QueueSidebarWindowPreviewRefresh();
         SaveUsageIfDue(now);
     }
 
@@ -531,7 +538,10 @@ public partial class MainWindow : Window
             return new IntPtr(NativeMethods.MA_NOACTIVATE);
         }
         else if (message == NativeMethods.WM_ENABLE)
+        {
             OnFrameEnabled(wParam != IntPtr.Zero);
+            QueueSidebarWindowPreviewRefresh();
+        }
         else if (message == NativeMethods.WM_WINDOWPOSCHANGING)
             RedirectFrameRaiseBehindActive(lParam);
         else if (message == NativeMethods.WM_WINDOWPOSCHANGED)

@@ -39,6 +39,7 @@ public sealed class Destination
     public int FrameScalePercent { get; set; } = 100;
     public FramePlacement? FramePlacement { get; set; }
     public Destination? SecondWindow { get; set; }
+    public WindowPreview? Preview { get; set; }
     /// <summary>웹 탭의 이벤트 기반 알림(제목 읽지 않은 개수·DOM 이벤트·사이트 알림) 사용 여부.</summary>
     public bool WebEventAlerts { get; set; }
     /// <summary>
@@ -79,7 +80,17 @@ public sealed class Destination
     {
         TabName = DefaultDisplayName;
         SecondWindow = null;
+        Preview = null;
         AttachContent(new Destination { Kind = EmptyKind });
+    }
+
+    internal Destination? GetPreviewSource()
+    {
+        if (Preview is not { Region.IsValid: true } preview)
+            return null;
+        Destination? source = preview.SourceId == Id ? this : SecondWindow;
+        return source is { IsWeb: false, IsEmpty: false } && source.Id == preview.SourceId &&
+            source.GetContentId() == preview.ContentId ? source : null;
     }
 
     public string? GetContentId()
@@ -103,6 +114,8 @@ public sealed class Destination
             : new FramePlacement(inset, inset, scale, scale);
     }
 }
+
+public sealed record WindowPreview(Guid SourceId, string ContentId, FramePlacement Region);
 
 /// <summary>오른쪽 액자 영역에 대한 위치와 크기의 비율.</summary>
 public sealed record FramePlacement(double Left, double Top, double Width, double Height)

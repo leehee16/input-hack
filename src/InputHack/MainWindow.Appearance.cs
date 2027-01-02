@@ -161,23 +161,27 @@ public partial class MainWindow
         Grid.SetColumn(captions, 1);
         row.Children.Add(captions);
 
+        Destination? previewSource = destination.GetPreviewSource();
+        DependencyProperty statusColor = previewSource is null ? BackgroundProperty : Border.BorderBrushProperty;
         var runningStyle = new Style(typeof(Border));
-        runningStyle.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("InactiveStatusBrush")));
+        runningStyle.Setters.Add(new Setter(statusColor, (Brush)FindResource("InactiveStatusBrush")));
         var running = new DataTrigger
         {
             Binding = new Binding { Source = button, Path = new PropertyPath(DestinationRunningProperty) },
             Value = true,
         };
-        running.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("RunningStatusBrush")));
+        running.Setters.Add(new Setter(statusColor, (Brush)FindResource("RunningStatusBrush")));
         runningStyle.Triggers.Add(running);
         var attention = new DataTrigger
         {
             Binding = new Binding { Source = button, Path = new PropertyPath(DestinationAttentionProperty) },
             Value = true,
         };
-        attention.Setters.Add(new Setter(BackgroundProperty, (Brush)FindResource("AttentionStatusBrush")));
+        attention.Setters.Add(new Setter(statusColor, (Brush)FindResource("AttentionStatusBrush")));
         runningStyle.Triggers.Add(attention);
-        var runningDot = new Border
+        Border statusIndicator = previewSource is not null && destination.Preview is { } previewSetting
+            ? CreateSidebarWindowPreview(previewSource, previewSetting.Region, runningStyle)
+            : new Border
         {
             Width = 10,
             Height = 10,
@@ -188,8 +192,8 @@ public partial class MainWindow
             IsHitTestVisible = false,
             Style = runningStyle,
         };
-        Grid.SetColumn(runningDot, 2);
-        row.Children.Add(runningDot);
+        Grid.SetColumn(statusIndicator, 2);
+        row.Children.Add(statusIndicator);
         var statusDetail = new TextBlock { Visibility = Visibility.Collapsed };
         statusDetail.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(TextBlock.Foreground)) { Source = activityLabel });
         var statusLine = CreateDurationCell(statusDetail, null, out Path detailIcon);

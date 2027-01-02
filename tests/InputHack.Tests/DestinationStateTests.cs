@@ -156,6 +156,24 @@ public sealed class DestinationStateTests
     }
 
     [Fact]
+    public void Preview_ReusesTheSelectedPaneAcrossReloadButNotAfterItsContentChanges()
+    {
+        var tab = new Destination
+        {
+            Kind = "web",
+            Url = "https://example.com/",
+            SecondWindow = new Destination { Name = "Companion", ExePath = "companion.exe" },
+        };
+        tab.Preview = new WindowPreview(tab.SecondWindow.Id, tab.SecondWindow.GetContentId()!,
+            new FramePlacement(0.1, 0.2, 0.5, 0.6));
+        var restored = JsonSerializer.Deserialize<Destination>(JsonSerializer.Serialize(tab))!;
+        Assert.Same(restored.SecondWindow, restored.GetPreviewSource());
+
+        restored.SecondWindow!.ExePath = "unrelated.exe";
+        Assert.Null(restored.GetPreviewSource());
+    }
+
+    [Fact]
     public void NoteLog_RecordsChangesAndClearingAndSurvivesTabDeletion()
     {
         var tab = new Destination { Name = "기존", Kind = "web", Url = "https://example.com/" };
