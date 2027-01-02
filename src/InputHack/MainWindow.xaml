@@ -228,6 +228,7 @@
                         <ContextMenu Placement="Top">
                             <MenuItem Header="단축키 설정…" Click="ShortcutSettings_Click"/>
                             <MenuItem Header="사용 기록" Click="UsageLog_Click"/>
+                            <MenuItem Header="메모 기록" Click="NoteLog_Click"/>
                             <Separator/>
                             <MenuItem x:Name="CheckForUpdatesMenuItem" Header="업데이트 확인" Click="CheckForUpdates_Click"/>
                             <MenuItem Header="버전 기록…" Click="ReleaseHistory_Click"/>
@@ -242,7 +243,7 @@
                         Background="{StaticResource AccentSurfaceBrush}" Margin="0,0,0,6" Padding="8,7">
                     <TextBlock Text="위쪽에 놓기" HorizontalAlignment="Center"/>
                 </Border>
-                <Border x:Name="ExcludedGroupDropZone" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                <Border x:Name="BottomGroupDropZone" DockPanel.Dock="Bottom" Visibility="Collapsed"
                         AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
                         Background="{StaticResource AccentSurfaceBrush}" Margin="0,6,0,0" Padding="8,7">
                     <TextBlock Text="아래쪽에 놓기" HorizontalAlignment="Center"/>
@@ -255,7 +256,15 @@
                         <UniformGrid x:Name="IncludedDestinationsGrid" Columns="2"/>
                         <Border x:Name="CycleSeparator" Height="1" Margin="0,7,0,8" Visibility="Collapsed"
                                 Background="{StaticResource EdgeBrush}" IsHitTestVisible="False"/>
+                        <Border x:Name="ExcludedGroupDropZone" Visibility="Collapsed" Margin="0,0,0,4" Padding="8,7"
+                                AllowDrop="True" DragOver="TabTarget_DragOver" Drop="EmptyGroup_Drop"
+                                Background="{StaticResource AccentSurfaceBrush}">
+                            <TextBlock Text="가운데에 놓기" HorizontalAlignment="Center"/>
+                        </Border>
                         <UniformGrid x:Name="ExcludedDestinationsGrid" Columns="2"/>
+                        <Border x:Name="BottomSeparator" Height="1" Margin="0,7,0,8" Visibility="Collapsed"
+                                Background="{StaticResource EdgeBrush}" IsHitTestVisible="False"/>
+                        <UniformGrid x:Name="BottomDestinationsGrid" Columns="2"/>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -271,21 +280,48 @@
 
         <Border Grid.Row="1" Grid.Column="2" Margin="8,8,8,16"
                 Background="#141414" BorderBrush="{StaticResource EdgeBrush}" BorderThickness="1">
-            <Grid x:Name="FrameGrid" ClipToBounds="True" Background="Transparent"
+            <Grid x:Name="FrameLayoutRoot" ClipToBounds="True" Background="Transparent"
                   AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
-                <Canvas x:Name="FrameSurface">
-                    <Border x:Name="FrameMessage">
-                        <TextBlock x:Name="FramePlaceholder"
-                                   Text="왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요"
-                                   Foreground="{StaticResource MutedTextBrush}" FontSize="14"
-                                   TextAlignment="Center" TextWrapping="Wrap" Margin="12"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                <Grid x:Name="FrameGrid" ClipToBounds="True" Margin="0,0,28,28">
+                    <Canvas x:Name="FrameSurface">
+                        <Border x:Name="FrameMessage">
+                            <TextBlock x:Name="FramePlaceholder"
+                                       Text="왼쪽 탭이나 앱의 제목 표시줄을 여기로 끌어오세요"
+                                       Foreground="{StaticResource MutedTextBrush}" FontSize="14"
+                                       TextAlignment="Center" TextWrapping="Wrap" Margin="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Canvas>
+                </Grid>
+                <Canvas>
+                    <Thumb x:Name="FrameResizeGrip" Width="18" Height="18" Visibility="Collapsed"
+                           Cursor="SizeNWSE" Focusable="True"
+                           DragStarted="FrameResize_DragStarted" DragDelta="FrameResize_DragDelta"
+                           DragCompleted="FrameResize_DragCompleted" KeyDown="FrameResize_KeyDown"
+                           AutomationProperties.Name="표시 중인 창 크기 조절"
+                           ToolTip="드래그하거나 방향키로 표시 중인 창 크기 조절">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border x:Name="Grip" Background="{StaticResource AccentSurfaceBrush}" CornerRadius="3">
+                                    <Path Data="M 2,10 L 10,2 M 6,10 L 10,6" Stroke="{StaticResource AccentBrush}"
+                                          StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Grip" Property="Background" Value="#585858"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="Grip" Property="Background" Value="#585858"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
                 </Canvas>
-                <Popup x:Name="FrameDropPopup" Placement="Relative" PlacementTarget="{Binding ElementName=FrameGrid}"
+                <Popup x:Name="FrameDropPopup" Placement="Relative" PlacementTarget="{Binding ElementName=FrameLayoutRoot}"
                        StaysOpen="True" Focusable="False">
-                    <Border Width="{Binding ActualWidth, ElementName=FrameGrid}"
-                            Height="{Binding ActualHeight, ElementName=FrameGrid}"
+                    <Border Width="{Binding ActualWidth, ElementName=FrameLayoutRoot}"
+                            Height="{Binding ActualHeight, ElementName=FrameLayoutRoot}"
                             Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentBrush}"
                             BorderThickness="2" AllowDrop="True" DragOver="TabTarget_DragOver" Drop="FrameTab_Drop">
                         <TextBlock Text="여기에 놓아 탭 열기" FontSize="14" Foreground="#F1F1F1"

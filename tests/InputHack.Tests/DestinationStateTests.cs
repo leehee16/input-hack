@@ -103,5 +103,46 @@ public sealed class DestinationStateTests
         Assert.Equal("기존 탭", session.DestinationName);
         Assert.Null(session.DestinationId);
         Assert.Null(session.ContentId);
+        Assert.Empty(state.NoteLog);
+    }
+
+    [Fact]
+    public void FrameResize_ChangesTwoDimensionsIndependentlyWithinTheFrame()
+    {
+        var placement = new FramePlacement(0.3, 0.2, 0.5, 0.5);
+        Assert.Equal(new FramePlacement(0.3, 0.2, 0.12, 0.8), placement.Resize(0, 1));
+    }
+
+    [Fact]
+    public void NoteLog_RecordsChangesAndClearingAndSurvivesTabDeletion()
+    {
+        var tab = new Destination { Name = "기존", Kind = "web", Url = "https://example.com/" };
+        var state = new SavedState { Destinations = [tab] };
+        DateTimeOffset edited = new(2027, 1, 2, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.True(state.UpdateNote(tab, "한 줄\n두 줄", edited));
+        Assert.False(state.UpdateNote(tab, "한 줄\n두 줄", edited.AddSeconds(1)));
+        tab.DetachContent();
+        Assert.Equal("한 줄\n두 줄", tab.Note);
+        Assert.True(state.UpdateNote(tab, "", edited.AddMinutes(1)));
+        Assert.Null(tab.Note);
+        state.Destinations.Remove(tab);
+
+        SavedState restored = JsonSerializer.Deserialize<SavedState>(JsonSerializer.Serialize(state))!;
+        Assert.Empty(restored.Destinations);
+        Assert.Collection(restored.NoteLog,
+            entry =>
+            {
+                Assert.Equal(tab.Id, entry.DestinationId);
+                Assert.Equal("기존", entry.DestinationName);
+                Assert.NotNull(entry.ContentId);
+                Assert.Equal(edited, entry.ChangedAt);
+                Assert.Equal("한 줄\n두 줄", entry.Text);
+            },
+            entry =>
+            {
+                Assert.Null(entry.ContentId);
+                Assert.Null(entry.Text);
+            });
     }
 }

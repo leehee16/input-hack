@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -16,16 +17,25 @@ public partial class MainWindow
         List<Destination> ordered = SidebarGroupLayout.Order(_state.Destinations);
         foreach (Destination destination in ordered)
         {
-            var group = destination.InCycle ? IncludedDestinationsGrid : ExcludedDestinationsGrid;
+            var group = GetSidebarGroupGrid(SidebarGroupLayout.GroupOf(destination));
             group.Children.Add(_sidebarRows[destination]);
         }
-        CycleSeparator.Visibility = SidebarGroupLayout.SeparatorIndex(ordered) >= 0
+        CycleSeparator.Visibility = BottomSeparator.Visibility = ordered.Count > 0
             ? Visibility.Visible : Visibility.Collapsed;
         HookSidebarHover();
     }
 
     private IEnumerable<Button> SidebarButtons() =>
-        IncludedDestinationsGrid.Children.Cast<Button>().Concat(ExcludedDestinationsGrid.Children.Cast<Button>());
+        IncludedDestinationsGrid.Children.Cast<Button>()
+            .Concat(ExcludedDestinationsGrid.Children.Cast<Button>())
+            .Concat(BottomDestinationsGrid.Children.Cast<Button>());
+
+    private UniformGrid GetSidebarGroupGrid(SidebarGroup group) => group switch
+    {
+        SidebarGroup.Top => IncludedDestinationsGrid,
+        SidebarGroup.Middle => ExcludedDestinationsGrid,
+        _ => BottomDestinationsGrid,
+    };
 
     // WPF의 IsMouseOver가 스크롤 후 옛 항목에 남을 수 있어 실제 포인터 위치로 hover를 갱신한다.
     private void HookSidebarHover()

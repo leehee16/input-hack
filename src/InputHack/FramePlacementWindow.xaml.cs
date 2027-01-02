@@ -87,15 +87,7 @@ public partial class FramePlacementWindow : Window
     {
         if (resize)
         {
-            double maxWidth = 1 - origin.Left;
-            double maxHeight = 1 - origin.Top;
-            double minWidth = Math.Min(0.12, origin.Width);
-            double minHeight = Math.Min(0.12, origin.Height);
-            Placement = origin with
-            {
-                Width = Math.Clamp(origin.Width + x, Math.Min(minWidth, maxWidth), maxWidth),
-                Height = Math.Clamp(origin.Height + y, Math.Min(minHeight, maxHeight), maxHeight),
-            };
+            Placement = origin.Resize(origin.Width + x, origin.Height + y);
         }
         else
         {

@@ -101,6 +101,19 @@ public static class WindowFinder
         return (visible, hr == 0);
     }
 
+    internal static bool TryGetVisibleWindowRect(IntPtr handle, out Rect bounds)
+    {
+        (NativeMethods.RECT rect, bool available) = TryGetVisibleBounds(handle);
+        if ((available || NativeMethods.GetWindowRect(handle, out rect)) &&
+            rect.Right > rect.Left && rect.Bottom > rect.Top)
+        {
+            bounds = new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+            return true;
+        }
+        bounds = Rect.Empty;
+        return false;
+    }
+
     internal static bool IsTopmost(IntPtr handle) =>
         (NativeMethods.GetWindowLongPtr(handle, NativeMethods.GWL_EXSTYLE).ToInt64() &
          NativeMethods.WS_EX_TOPMOST) != 0;

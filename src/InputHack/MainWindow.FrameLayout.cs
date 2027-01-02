@@ -58,16 +58,20 @@ public partial class MainWindow
         if (destination is null)
             return new Rect(0, 0, width, height);
 
-        FramePlacement placement = destination.GetFramePlacement();
-        return new Rect(placement.Left * width, placement.Top * height,
-            placement.Width * width, placement.Height * height);
+        FramePlacement placement = _frameResize is { } resize && resize.Destination == destination
+            ? resize.Current : destination.GetFramePlacement();
+        return GetPlacementBounds(placement);
     }
 
-    private Rect GetPhysicalFrameContentBounds(Destination? destination)
-    {
-        Rect bounds = GetFrameContentBounds(destination);
-        return new Rect(FrameGrid.PointToScreen(bounds.TopLeft), FrameGrid.PointToScreen(bounds.BottomRight));
-    }
+    private Rect GetPlacementBounds(FramePlacement placement) =>
+        new(placement.Left * FrameGrid.ActualWidth, placement.Top * FrameGrid.ActualHeight,
+            placement.Width * FrameGrid.ActualWidth, placement.Height * FrameGrid.ActualHeight);
+
+    private Rect GetPhysicalFrameContentBounds(Destination? destination) =>
+        FrameBoundsToScreen(GetFrameContentBounds(destination));
+
+    private Rect FrameBoundsToScreen(Rect bounds) =>
+        new(FrameGrid.PointToScreen(bounds.TopLeft), FrameGrid.PointToScreen(bounds.BottomRight));
 
     private static void PlaceInFrame(FrameworkElement element, Rect bounds)
     {
@@ -203,6 +207,7 @@ public partial class MainWindow
                 if (visible)
                     PlaceInFrame(view, GetFrameContentBounds(destination));
             }
+            UpdateFrameResizeGrip();
         }
         finally
         {

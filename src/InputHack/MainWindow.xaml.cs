@@ -129,6 +129,7 @@ public partial class MainWindow : Window
     {
         IncludedDestinationsGrid.Children.Clear();
         ExcludedDestinationsGrid.Children.Clear();
+        BottomDestinationsGrid.Children.Clear();
         _sidebarRows.Clear();
         _iconImages.Clear();
         _activityLabels.Clear();
@@ -144,7 +145,11 @@ public partial class MainWindow : Window
                 Tag = destination,
                 Cursor = Cursors.Hand,
             };
-            button.Click += async (_, _) => await ActivateAsync(destination);
+            button.Click += async (_, e) =>
+            {
+                if (ReferenceEquals(e.Source, button))
+                    await ActivateAsync(destination);
+            };
             button.ContextMenu = CreateDestinationMenu(destination);
             ApplyDestinationButtonAppearance(button);
             EnableDestinationReordering(button);
@@ -191,6 +196,8 @@ public partial class MainWindow : Window
             (!allowLaunch && destination.IsWeb && !_webViews.ContainsKey(destination)))
             return;
 
+        if (FrameResizeGrip.IsDragging)
+            FrameResizeGrip.CancelDrag();
         int version = ++_activationVersion;
         _requestedDestination = destination;
         try
@@ -889,8 +896,8 @@ public partial class MainWindow : Window
             string json = File.ReadAllText(StatePath);
             SavedState state = JsonSerializer.Deserialize<SavedState>(json)
                 ?? throw new JsonException("Missing saved state.");
-            if (state.Destinations is null || state.UsageLog is null ||
-                state.UsageLog.Any(session => session is null))
+            if (state.Destinations is null || state.UsageLog is null || state.NoteLog is null ||
+                state.UsageLog.Any(session => session is null) || state.NoteLog.Any(entry => entry is null))
                 throw new JsonException("Missing destination or usage data.");
 
             // 배치창(분할 레이아웃) 기능은 제거됐다. 옛 저장 파일에 남은 layout 목적지는 걸러낸다.

@@ -12,6 +12,7 @@ public sealed class Destination
     public string Name { get; set; } = "";
     public string? TabName { get; set; }
     public string? CustomName { get; set; }
+    public string? Note { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(CustomName) ? TabName ?? Name : CustomName;
     /// <summary>목적지 종류: "app", "web".</summary>
@@ -38,9 +39,10 @@ public sealed class Destination
     /// <summary>웹 탭의 이벤트 기반 알림(제목 읽지 않은 개수·DOM 이벤트·사이트 알림) 사용 여부.</summary>
     public bool WebEventAlerts { get; set; }
     /// <summary>
-    /// 전환 단축키와 사이드바 위쪽 그룹에 포함할지 여부. false면 구분선 아래에 표시한다.
+    /// 전환 단축키와 사이드바 위쪽 그룹에 포함할지 여부.
     /// </summary>
     public bool InCycle { get; set; } = true;
+    public bool InBottomGroup { get; set; }
 
     public bool IsWeb => string.Equals(Kind, "web", StringComparison.OrdinalIgnoreCase);
     [JsonIgnore]
@@ -103,6 +105,17 @@ public sealed record FramePlacement(double Left, double Top, double Width, doubl
     [JsonIgnore]
     public bool IsValid => Left >= 0 && Top >= 0 && Width > 0 && Height > 0 &&
         Left + Width <= 1 + 1e-9 && Top + Height <= 1 + 1e-9;
+
+    internal FramePlacement Resize(double width, double height)
+    {
+        double maxWidth = 1 - Left;
+        double maxHeight = 1 - Top;
+        return this with
+        {
+            Width = Math.Clamp(width, Math.Min(Math.Min(0.12, Width), maxWidth), maxWidth),
+            Height = Math.Clamp(height, Math.Min(Math.Min(0.12, Height), maxHeight), maxHeight),
+        };
+    }
 }
 
 /// <summary>
@@ -248,6 +261,7 @@ public sealed class SavedState
 {
     public List<Destination> Destinations { get; set; } = new();
     public List<UsageSession> UsageLog { get; set; } = new();
+    public List<NoteEntry> NoteLog { get; set; } = new();
     public double Left { get; set; } = 80;
     public double Top { get; set; } = 80;
     public double Width { get; set; } = 1100;
@@ -259,6 +273,17 @@ public sealed class SavedState
     public ShortcutSetting NextShortcut { get; set; } = ShortcutSetting.DefaultNext;
     /// <summary>이전 목적지 전환 단축키. 기본 Ctrl + ,</summary>
     public ShortcutSetting PreviousShortcut { get; set; } = ShortcutSetting.DefaultPrevious;
+
+    internal bool UpdateNote(Destination destination, string text, DateTimeOffset changedAt)
+    {
+        string? note = string.IsNullOrWhiteSpace(text) ? null : text;
+        if (destination.Note == note || !Destinations.Contains(destination))
+            return false;
+
+        destination.Note = note;
+        NoteLog.Add(new NoteEntry(destination.Id, destination.DisplayName, destination.GetContentId(), changedAt, note));
+        return true;
+    }
 
     /// <summary>
     /// 로드한 단축키 설정을 정리한다. 잘못된 값은 기본값으로 되돌리고,
@@ -274,6 +299,9 @@ public sealed class SavedState
             NextShortcut = ShortcutSetting.DefaultNext;
     }
 }
+
+public sealed record NoteEntry(Guid DestinationId, string DestinationName, string? ContentId,
+    DateTimeOffset ChangedAt, string? Text);
 
 public sealed class UsageSession
 {

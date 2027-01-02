@@ -294,9 +294,17 @@ public partial class MainWindow
             size.Items.Add(option);
         }
         menu.Items.Add(size);
-        var cycle = new MenuItem { Header = destination.InCycle ? "아래로 내리기" : "위로 올리기" };
-        cycle.Click += (_, _) => ToggleDestinationInCycle(destination);
-        menu.Items.Add(cycle);
+        var groups = new MenuItem { Header = "사이드바에서 옮기기" };
+        foreach (var (group, name) in new[]
+                 {
+                     (SidebarGroup.Top, "위쪽"), (SidebarGroup.Middle, "가운데"), (SidebarGroup.Bottom, "아래쪽"),
+                 })
+        {
+            var option = new MenuItem { Header = name, IsEnabled = SidebarGroupLayout.GroupOf(destination) != group };
+            option.Click += (_, _) => MoveDestination(destination, group, anchor: null, after: true);
+            groups.Items.Add(option);
+        }
+        menu.Items.Add(groups);
         AddWebEventAlertsMenuItem(menu, destination);
         if (!destination.IsWeb && !destination.IsEmpty)
         {
@@ -314,14 +322,6 @@ public partial class MainWindow
         delete.Click += (_, _) => RemoveDestination(destination);
         menu.Items.Add(delete);
         return menu;
-    }
-
-    /// <summary>전환 단축키 순환·사이드바 위쪽 목록에 둘지 토글한다. 구분선 아래 항목은 조용히 맨 아래로 간다.</summary>
-    private void ToggleDestinationInCycle(Destination destination)
-    {
-        destination.InCycle = !destination.InCycle;
-        SaveState();
-        RebuildIcons();
     }
 
     private void ChangeDestinationIcon(Destination destination)

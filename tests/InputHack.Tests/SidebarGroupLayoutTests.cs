@@ -18,8 +18,6 @@ public sealed class SidebarGroupLayoutTests
 
         Assert.Equal([first, second, excludedFirst, excludedSecond], initial);
         Assert.Equal([second, first, excludedSecond, excludedFirst], reordered);
-        Assert.Equal(2, SidebarGroupLayout.SeparatorIndex(initial));
-        Assert.Equal(2, SidebarGroupLayout.SeparatorIndex(reordered));
     }
 
     [Fact]
@@ -32,15 +30,13 @@ public sealed class SidebarGroupLayoutTests
     }
 
     [Fact]
-    public void SeparatorIndex_OnlyWhenBothGroupsExist()
+    public void Order_PlacesBottomGroupBelowTheLegacyExcludedGroup()
     {
         Destination included = new() { Name = "Included" };
         Destination excluded = new() { Name = "Excluded", InCycle = false };
+        Destination bottom = new() { Name = "Bottom", InCycle = false, InBottomGroup = true };
 
-        Assert.Equal(1, SidebarGroupLayout.SeparatorIndex([included, excluded]));
-        Assert.Equal(-1, SidebarGroupLayout.SeparatorIndex([included]));
-        Assert.Equal(-1, SidebarGroupLayout.SeparatorIndex([excluded]));
-        Assert.Equal(-1, SidebarGroupLayout.SeparatorIndex([]));
+        Assert.Equal([included, excluded, bottom], SidebarGroupLayout.Order([bottom, excluded, included]));
     }
 
     [Fact]
@@ -51,11 +47,11 @@ public sealed class SidebarGroupLayoutTests
         var lower = new Destination { Name = "Lower", InCycle = false };
         var items = new List<Destination> { moving, upper, lower };
 
-        Assert.True(SidebarGroupLayout.Move(items, moving, lower.InCycle, lower, after: true));
+        Assert.True(SidebarGroupLayout.Move(items, moving, SidebarGroup.Middle, lower, after: true));
         Assert.False(moving.InCycle);
         Assert.Equal([upper, lower, moving], SidebarGroupLayout.Order(items));
 
-        Assert.True(SidebarGroupLayout.Move(items, moving, upper.InCycle, upper, after: false));
+        Assert.True(SidebarGroupLayout.Move(items, moving, SidebarGroup.Top, upper, after: false));
         Assert.True(moving.InCycle);
         Assert.Equal([moving, upper, lower], SidebarGroupLayout.Order(items));
     }
@@ -66,12 +62,14 @@ public sealed class SidebarGroupLayoutTests
         var only = new Destination();
         var items = new List<Destination> { only };
 
-        Assert.True(SidebarGroupLayout.Move(items, only, inCycle: false, anchor: null, after: true));
+        Assert.True(SidebarGroupLayout.Move(items, only, SidebarGroup.Bottom, anchor: null, after: true));
         Assert.False(only.InCycle);
+        Assert.True(only.InBottomGroup);
         Assert.Single(items);
 
-        Assert.True(SidebarGroupLayout.Move(items, only, inCycle: true, anchor: null, after: true));
+        Assert.True(SidebarGroupLayout.Move(items, only, SidebarGroup.Top, anchor: null, after: true));
         Assert.True(only.InCycle);
+        Assert.False(only.InBottomGroup);
         Assert.Single(items);
     }
 
@@ -82,9 +80,9 @@ public sealed class SidebarGroupLayoutTests
         var second = new Destination { InCycle = false };
         var items = new List<Destination> { first, second };
 
-        Assert.True(SidebarGroupLayout.Move(items, first, inCycle: false, second, after: true));
+        Assert.True(SidebarGroupLayout.Move(items, first, SidebarGroup.Middle, second, after: true));
         Assert.Equal([second, first], items);
         Assert.All(items, item => Assert.False(item.InCycle));
-        Assert.False(SidebarGroupLayout.Move(items, first, inCycle: false, second, after: true));
+        Assert.False(SidebarGroupLayout.Move(items, first, SidebarGroup.Middle, second, after: true));
     }
 }

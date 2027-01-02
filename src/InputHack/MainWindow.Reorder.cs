@@ -43,6 +43,8 @@ public partial class MainWindow
                     ? Visibility.Visible : Visibility.Collapsed;
                 ExcludedGroupDropZone.Visibility = ExcludedDestinationsGrid.Children.Count == 0
                     ? Visibility.Visible : Visibility.Collapsed;
+                BottomGroupDropZone.Visibility = BottomDestinationsGrid.Children.Count == 0
+                    ? Visibility.Visible : Visibility.Collapsed;
                 FrameDropPopup.IsOpen = true;
                 DragDrop.DoDragDrop(button, new DataObject(DestinationDragFormat, true), DragDropEffects.Move);
             }
@@ -51,6 +53,7 @@ public partial class MainWindow
                 FrameDropPopup.IsOpen = false;
                 IncludedGroupDropZone.Visibility = Visibility.Collapsed;
                 ExcludedGroupDropZone.Visibility = Visibility.Collapsed;
+                BottomGroupDropZone.Visibility = Visibility.Collapsed;
                 _draggedDestination = null;
                 foreach (Button row in _sidebarRows.Values)
                     SetDropEdge(row, "None");
@@ -76,7 +79,7 @@ public partial class MainWindow
             e.Effects = DragDropEffects.None;
             e.Handled = true;
             if (_draggedDestination is { } source && button.Tag is Destination target &&
-                MoveDestination(source, target.InCycle, target, IsAfterCell(button, e)))
+                MoveDestination(source, SidebarGroupLayout.GroupOf(target), target, IsAfterCell(button, e)))
                 e.Effects = DragDropEffects.Move;
         };
     }
@@ -92,8 +95,10 @@ public partial class MainWindow
 
     private void EmptyGroup_Drop(object sender, DragEventArgs e)
     {
+        SidebarGroup group = sender == IncludedGroupDropZone ? SidebarGroup.Top
+            : sender == ExcludedGroupDropZone ? SidebarGroup.Middle : SidebarGroup.Bottom;
         bool moved = IsDestinationDrag(e) && _draggedDestination is { } source &&
-            MoveDestination(source, inCycle: sender == IncludedGroupDropZone, anchor: null, after: true);
+            MoveDestination(source, group, anchor: null, after: true);
         e.Effects = moved ? DragDropEffects.Move : DragDropEffects.None;
         e.Handled = true;
     }
@@ -108,9 +113,9 @@ public partial class MainWindow
     private bool IsDestinationDrag(DragEventArgs e) =>
         _draggedDestination is not null && e.Data.GetDataPresent(DestinationDragFormat, autoConvert: false);
 
-    private bool MoveDestination(Destination source, bool inCycle, Destination? anchor, bool after)
+    private bool MoveDestination(Destination source, SidebarGroup group, Destination? anchor, bool after)
     {
-        if (!SidebarGroupLayout.Move(_state.Destinations, source, inCycle, anchor, after))
+        if (!SidebarGroupLayout.Move(_state.Destinations, source, group, anchor, after))
             return false;
         SaveState();
         RebuildIcons();

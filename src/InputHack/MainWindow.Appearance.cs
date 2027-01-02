@@ -143,14 +143,39 @@ public partial class MainWindow
         runningStyle.Triggers.Add(attention);
         var runningDot = new Border
         {
-            Width = 5,
-            Height = 5,
-            CornerRadius = new CornerRadius(3),
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(5),
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
             Style = runningStyle,
         };
-        Grid.SetColumn(runningDot, 2);
-        row.Children.Add(runningDot);
+        bool hasNote = !string.IsNullOrWhiteSpace(destination.Note);
+        var noteButton = new Button
+        {
+            Style = (Style)FindResource("ChromeButtonStyle"),
+            Padding = new Thickness(2),
+            Content = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = hasNote ? (Brush)FindResource("AccentBrush") : Brushes.Transparent,
+                Child = runningDot,
+            },
+            ToolTip = hasNote ? "메모 편집" : "메모 추가",
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(noteButton, $"{destination.DisplayName} · {noteButton.ToolTip}");
+        noteButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            EditDestinationNote(destination);
+        };
+        Grid.SetColumn(noteButton, 2);
+        row.Children.Add(noteButton);
         var statusDetail = new TextBlock { Visibility = Visibility.Collapsed };
         statusDetail.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(TextBlock.Foreground)) { Source = activityLabel });
         var statusLine = CreateDurationCell(statusDetail, null, out Path detailIcon);

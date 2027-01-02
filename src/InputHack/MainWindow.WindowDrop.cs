@@ -129,7 +129,7 @@ public partial class MainWindow
             return;
 
         var screenPoint = new Point(cursor.X, cursor.Y);
-        bool overFrame = ContainsDropPoint(FrameGrid, screenPoint);
+        bool overFrame = ContainsDropPoint(FrameLayoutRoot, screenPoint);
         if (!overFrame && !ContainsDropPoint(SidebarPanel, screenPoint))
             return;
 
